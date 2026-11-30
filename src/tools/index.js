@@ -23,6 +23,7 @@ import { planNettoyage } from './planNettoyage.jsx';
 import { matriceCompetences } from './matriceCompetences.jsx';
 import { registreAccidents } from './registreAccidents.jsx';
 import { audit5s } from './audit5s.jsx';
+import { diagnosticPme } from './diagnosticPme.jsx';
 import { satisfactionClient } from './satisfactionClient.jsx';
 import { fichePoste } from './fichePoste.jsx';
 import { etalonnage } from './etalonnage.jsx';
@@ -44,7 +45,7 @@ export const CATEGORIES = [
   { k: 'probleme', nom: 'Résoudre un problème', outils: [qqoqcp, pareto, ishikawa, cinqPourquoi, huitD, ficheNc, reclamations] },
   { k: 'risques', nom: 'Risques, santé-sécurité et environnement', outils: [matriceRisques, amdec, documentUnique, registreAccidents, planUrgence, aspectsEnv] },
   { k: 'aliments', nom: 'Hygiène et sécurité des aliments', outils: [haccp, planNettoyage, controleReception, tracabilite] },
-  { k: 'audits', nom: 'Audits et normes', outils: [auditIso9001, auditHaccp, auditIso45001, auditIso14001, audit5s, programmeAudits] },
+  { k: 'audits', nom: 'Audits et normes', outils: [diagnosticPme, auditIso9001, auditHaccp, auditIso45001, auditIso14001, audit5s, programmeAudits] },
   { k: 'piloter', nom: 'Piloter et mesurer', outils: [planAction, pdca, indicateurs, carteControle, satisfactionClient, revueDirection, swot] },
   { k: 'systeme', nom: 'Système qualité et documents', outils: [politiqueQualite, cartographie, ficheProcessus, modeOperatoire, veilleReglementaire] },
   { k: 'ressources', nom: 'Personnel, fournisseurs et équipements', outils: [fichePoste, matriceCompetences, planFormation, evalFournisseurs, etalonnage] },

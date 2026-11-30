@@ -116,3 +116,19 @@ export async function partager(blob, nom, texte) {
 
 export const lienDiagnostic = (outil) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(`Bonjour Angy Qualité, j'utilise QualiBox${outil ? ` (outil : ${outil})` : ''} et je souhaite un diagnostic qualité gratuit pour mon entreprise.`)}`;
 export const lienExpert = (sujet) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(`Bonjour Angy Company, j'utilise QualiBox et j'aimerais l'aide d'un expert qualité${sujet ? ` (${sujet})` : ''}.`)}`;
+
+/** Demande de diagnostic : message WhatsApp structuré vers Angy Qualité. */
+export const messageDemande = (d) => [
+  'Bonjour Angy Qualité, je souhaite un diagnostic qualité gratuit.',
+  '',
+  `Nom : ${d.nom}`,
+  `Entreprise : ${d.entreprise}`,
+  d.secteur && `Secteur : ${d.secteur}`,
+  d.ville && `Ville : ${d.ville}`,
+  d.effectif && `Effectif : ${d.effectif}`,
+  d.besoins?.length && `Besoin : ${d.besoins.join(', ')}`,
+  d.telephone && `Téléphone : ${d.telephone}`,
+  d.message && `Message : ${d.message}`,
+  d.outil && `(depuis QualiBox, outil : ${d.outil})`,
+].filter(Boolean).join('\n');
+export const lienDemande = (d) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(messageDemande(d))}`;

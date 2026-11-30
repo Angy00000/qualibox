@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BIENTOT, CATEGORIES, OUTILS, outil as trouverOutil } from './tools/index.js';
 import { Doc } from './components/Doc.jsx';
 import { Champ } from './components/Champs.jsx';
 import { track } from '@vercel/analytics';
-import { creerPdf, ecrireBrouillon, ecrireEntreprise, lienDiagnostic, lienExpert, lireBrouillon, lireEntreprise, nomFichier, partager, reduireImage, SITE, telecharger } from './lib.js';
+import { creerPdf, ecrireBrouillon, ecrireEntreprise, lienDemande, lienDiagnostic, lienExpert, lireBrouillon, lireEntreprise, nomFichier, partager, reduireImage, SITE, telecharger } from './lib.js';
 
 /* ---------------- Cadre ---------------- */
 export function Cadre() {
@@ -155,7 +155,7 @@ export function Accueil() {
             <h3>Objectif certification ?</h3>
             <p>Angy Qualité accompagne les PME jusqu’à la certification ISO 9001, HACCP ou ISO 22000 : diagnostic, documents, formation, audit blanc. Prix fixe payé en trois fois, premier diagnostic gratuit.</p>
           </div>
-          <a className="btn wa" href={lienDiagnostic()} target="_blank" rel="noopener" onClick={() => track('diagnostic_demande', { outil: 'accueil' })}>💬 Demander mon diagnostic gratuit</a>
+          <Link className="btn wa" to="/diagnostic" onClick={() => track('diagnostic_ouvert', { outil: 'accueil' })}>💬 Demander mon diagnostic gratuit</Link>
         </div>
       </section>
     </>
@@ -251,7 +251,7 @@ export function PageOutil() {
               <b>Vous visez une certification ?</b>
               <p>ISO 9001, HACCP, ISO 22000 : Angy Qualité accompagne les PME jusqu’au certificat, avec un prix fixe payé en trois fois. Le premier diagnostic est gratuit.</p>
             </div>
-            <a className="btn wa" href={lienDiagnostic(o.nom)} target="_blank" rel="noopener" onClick={() => track('diagnostic_demande', { outil: o.id })}>💬 Demander mon diagnostic gratuit</a>
+            <Link className="btn wa" to={`/diagnostic?outil=${encodeURIComponent(o.nom)}`} onClick={() => track('diagnostic_ouvert', { outil: o.id })}>💬 Demander mon diagnostic gratuit</Link>
           </div>
         </div>
         <div className="apercu-col">
@@ -313,6 +313,60 @@ export function MonEntreprise() {
         <button type="button" className="btn principal" onClick={enregistrer}>Enregistrer</button>
         {ok && <p className="aide" style={{ marginTop: 12 }}>{ok}</p>}
       </div>
+    </main>
+  );
+}
+
+/* ---------------- Demande de diagnostic gratuit ---------------- */
+const SECTEURS = ['Agroalimentaire / transformation', 'Restauration / traiteur', 'Boulangerie / pâtisserie', 'Industrie / fabrication', 'BTP / construction', 'Commerce / distribution', 'Santé / pharmacie', 'Services', 'Autre'];
+const BESOINS = ['HACCP / hygiène des aliments', 'ISO 9001 / qualité', 'Santé et sécurité au travail', 'Environnement', 'Formation du personnel', 'Je ne sais pas encore'];
+export function Diagnostic() {
+  const [params] = useSearchParams();
+  const e = lireEntreprise();
+  const [d, setD] = useState({ nom: e.redacteur || '', entreprise: e.nom || '', secteur: '', ville: '', effectif: '', besoins: [], telephone: '', message: '', outil: params.get('outil') || '' });
+  const [envoye, setEnvoye] = useState(false);
+  useEffect(() => { document.title = 'Diagnostic qualité gratuit · QualiBox'; }, []);
+  const set = (patch) => setD((x) => ({ ...x, ...patch }));
+  const basculer = (b) => set({ besoins: d.besoins.includes(b) ? d.besoins.filter((x) => x !== b) : [...d.besoins, b] });
+  const pret = d.nom.trim() && d.entreprise.trim();
+  const envoyer = () => {
+    track('diagnostic_demande', { outil: d.outil || 'page', secteur: d.secteur || '-' });
+    window.open(lienDemande(d), '_blank', 'noopener');
+    setEnvoye(true);
+  };
+  return (
+    <main className="reglages">
+      <div className="fil"><Link to="/">QualiBox</Link> › Diagnostic gratuit</div>
+      <h1 style={{ margin: '4px 0 6px' }}>Diagnostic qualité gratuit</h1>
+      <p style={{ color: 'var(--gris)', marginTop: 0 }}>Un expert d’Angy Qualité vient faire le point avec vous sur la qualité, l’hygiène et la sécurité de votre entreprise, et vous dit par quoi commencer. C’est gratuit et sans engagement.</p>
+      <div className="panneau">
+        <div className="deux">
+          <Champ label="Votre nom *" value={d.nom} onChange={(v) => set({ nom: v })} placeholder="Ex. : Awa Ndiaye" />
+          <Champ label="Entreprise *" value={d.entreprise} onChange={(v) => set({ entreprise: v })} placeholder="Ex. : GIE Bokk Jom" />
+        </div>
+        <div className="champ">
+          <label>Secteur</label>
+          <select value={d.secteur} onChange={(ev) => set({ secteur: ev.target.value })}>
+            <option value="">Choisir…</option>{SECTEURS.map((x) => <option key={x}>{x}</option>)}
+          </select>
+        </div>
+        <div className="deux">
+          <Champ label="Ville" value={d.ville} onChange={(v) => set({ ville: v })} placeholder="Ex. : Dakar, Thiès…" />
+          <Champ label="Nombre d’employés" value={d.effectif} onChange={(v) => set({ effectif: v })} placeholder="Ex. : 12" />
+        </div>
+        <div className="champ">
+          <label>Votre besoin</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {BESOINS.map((b) => <button key={b} type="button" className={`puce${d.besoins.includes(b) ? ' active' : ''}`} onClick={() => basculer(b)}>{b}</button>)}
+          </div>
+        </div>
+        <Champ label="Votre numéro (WhatsApp ou téléphone)" type="tel" value={d.telephone} onChange={(v) => set({ telephone: v })} placeholder="Ex. : 77 123 45 67" />
+        <Champ label="Message (facultatif)" multi rows={3} value={d.message} onChange={(v) => set({ message: v })} placeholder="Ex. : nous voulons vendre en supermarché et obtenir l’autorisation FRA." />
+        <button type="button" className="btn wa" style={{ width: '100%' }} disabled={!pret} onClick={envoyer}>💬 Envoyer ma demande sur WhatsApp</button>
+        <p className="aide" style={{ marginTop: 10 }}>WhatsApp s’ouvre avec votre demande déjà écrite : il ne reste qu’à appuyer sur Envoyer.</p>
+        {envoye && <p className="aide" style={{ color: 'var(--teal)', fontWeight: 700 }}>Merci ! Si WhatsApp ne s’est pas ouvert, <a href={lienDemande(d)} target="_blank" rel="noopener">cliquez ici</a>. Nous vous répondons rapidement.</p>}
+      </div>
+      <p className="aide" style={{ marginTop: 14 }}>Vous préférez commencer seul ? Essayez l’outil <Link to="/outil/diagnostic-pme">Diagnostic QHSE de PME</Link> pour faire le point vous-même.</p>
     </main>
   );
 }

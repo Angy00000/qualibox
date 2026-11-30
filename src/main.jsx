@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
-import { Accueil, Cadre, MonEntreprise, PageOutil } from './pages.jsx';
+import { Accueil, Cadre, MonEntreprise, Diagnostic, PageOutil } from './pages.jsx';
 import { inject } from '@vercel/analytics';
 import './styles.css';
 
@@ -24,6 +24,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route index element={<Accueil />} />
           <Route path="outil/:id" element={<PageOutil />} />
           <Route path="mon-entreprise" element={<MonEntreprise />} />
+          <Route path="diagnostic" element={<Diagnostic />} />
           <Route path="*" element={<Accueil />} />
         </Route>
       </Routes>
