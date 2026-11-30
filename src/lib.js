@@ -46,6 +46,29 @@ export function reduireImage(fichier, max = 360) {
 }
 
 /** Transforme le document A4 affiché en PDF (une ou plusieurs pages). */
+/** Bandeau QualiBox en bas de chaque page du PDF (fait partie de la page, ne peut pas être retiré à l'écran). */
+let logoPied = null;
+async function bandeauQualiBox(pdf, largeur, hauteurPage, pied) {
+  if (logoPied === null) {
+    logoPied = await fetch('/q-entete.png').then((r) => (r.ok ? r.blob() : null)).then((b) => b && new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); })).catch(() => '') || '';
+  }
+  const n = pdf.getNumberOfPages();
+  const y0 = hauteurPage - pied + 2;
+  for (let i = 1; i <= n; i++) {
+    pdf.setPage(i);
+    pdf.setFillColor(11, 27, 51); pdf.rect(0, y0, largeur, hauteurPage - y0, 'F');
+    pdf.setFillColor(22, 163, 74); pdf.rect(0, y0, largeur, 0.8, 'F');
+    let x = 8;
+    if (logoPied) { try { pdf.addImage(logoPied, 'PNG', x, y0 + 2.2, 5, 5); x += 6.5; } catch { /* logo facultatif */ } }
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(255, 255, 255);
+    pdf.text('Réalisé avec QualiBox', x, y0 + 5.9);
+    pdf.setFont('helvetica', 'normal'); pdf.setTextColor(190, 205, 225);
+    pdf.text(`outils qualité gratuits · ${SITE} · accompagnement : Angy Qualité +221 71 053 89 17`, x + 33, y0 + 5.9);
+    pdf.setTextColor(255, 255, 255);
+    pdf.text(`${i} / ${n}`, largeur - 8, y0 + 5.9, { align: 'right' });
+  }
+}
+
 export async function creerPdf(element) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
   await document.fonts?.ready;
@@ -64,7 +87,8 @@ export async function creerPdf(element) {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const largeur = 210, hauteurPage = 297;
   const pxParMm = canvas.width / largeur;
-  const hauteurPagePx = Math.floor(hauteurPage * pxParMm);
+  const PIED = 11; // mm réservés en bas de chaque page pour le bandeau QualiBox
+  const hauteurPagePx = Math.floor((hauteurPage - PIED) * pxParMm);
   const marge = Math.round(14 * pxParMm); // marge en haut des pages suivantes
   let y = 0, page = 0;
   while (y < canvas.height - 4) {
@@ -87,6 +111,7 @@ export async function creerPdf(element) {
     pdf.addImage(morceau.toDataURL('image/jpeg', 0.92), 'JPEG', (largeur - l) / 2, page === 0 ? 0 : marge / pxParMm, l, (h / pxParMm) * reduction);
     y += h; page += 1;
   }
+  await bandeauQualiBox(pdf, largeur, hauteurPage, PIED);
   return pdf.output('blob');
 }
 
