@@ -100,6 +100,7 @@ export function Accueil() {
             <div className="hero-ctas">
               <a href="#outils" className="btn principal">Choisir un outil</a>
               <Link to="/mon-entreprise" className="btn secondaire">Ajouter mon logo</Link>
+              <a href="/pme/" className="btn secondaire">QualiBox PME : dossier HACCP</a>
             </div>
             <div className="hero-chiffres">
               <div><b>{OUTILS.length}</b><span>outils prêts</span></div>
