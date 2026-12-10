@@ -69,7 +69,7 @@ function ChoixOutils() {
         </div>
       ))}
       {!groupes.length && <p style={{ color: 'var(--gris)' }}>Aucun outil ne correspond à « {q} ».</p>}
-      {cat === 'tous' && !terme && (
+      {cat === 'tous' && !terme && BIENTOT.length > 0 && (
         <div className="groupe-outils">
           <h3 className="titre-groupe">Bientôt</h3>
           <div className="grille-outils">

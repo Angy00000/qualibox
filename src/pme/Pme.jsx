@@ -108,14 +108,14 @@ const MODULES = [
 const LIES = {
   '': ['diagnostic-pme', 'plan-action', 'revue-direction'],
   diagnostic: ['diagnostic-pme', 'audit-haccp', 'audit-iso-9001', 'audit-5s', 'programme-audits', 'swot'],
-  haccp: ['haccp', 'amdec', 'matrice-risques', 'controle-reception', 'plan-nettoyage'],
-  documents: ['politique-qualite', 'cartographie', 'fiche-processus', 'mode-operatoire', 'veille-reglementaire', 'document-unique', 'plan-urgence', 'aspects-env'],
-  registres: ['carte-controle', 'plan-nettoyage', 'etalonnage'],
+  haccp: ['haccp', 'nuisibles', 'amdec', 'matrice-risques', 'controle-reception', 'plan-nettoyage'],
+  documents: ['politique-qualite', 'cartographie', 'fiche-processus', 'mode-operatoire', 'veille-reglementaire', 'document-unique', 'plan-urgence', 'aspects-env', 'dechets'],
+  registres: ['releve-temperatures', 'carte-controle', 'plan-nettoyage', 'etalonnage', 'nuisibles', 'dechets'],
   nc: ['pareto', 'plan-action', 'reclamations', 'pdca'],
   tracabilite: ['tracabilite', 'controle-reception'],
   fournisseurs: ['eval-fournisseurs', 'controle-reception'],
   personnel: ['fiche-poste', 'matrice-competences', 'plan-formation', 'registre-accidents', 'document-unique'],
-  indicateurs: ['indicateurs', 'carte-controle', 'pareto', 'satisfaction-client', 'revue-direction', 'pdca'],
+  indicateurs: ['indicateurs', 'carte-controle', 'capabilite', 'pareto', 'satisfaction-client', 'revue-direction', 'pdca'],
 };
 const ORIG_PA = ['Audit interne', 'Audit externe', 'Réclamation client', 'Non-conformité', 'Revue de direction', 'Analyse des risques', 'Idée d’amélioration', 'Autre'];
 

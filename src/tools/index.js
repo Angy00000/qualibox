@@ -27,6 +27,10 @@ import { diagnosticPme } from './diagnosticPme.jsx';
 import { satisfactionClient } from './satisfactionClient.jsx';
 import { fichePoste } from './fichePoste.jsx';
 import { etalonnage } from './etalonnage.jsx';
+import { releveTemperatures } from './releveTemperatures.jsx';
+import { nuisibles } from './nuisibles.jsx';
+import { capabilite } from './capabilite.jsx';
+import { dechets } from './dechets.jsx';
 import { reclamations } from './reclamations.jsx';
 import { cartographie } from './cartographie.jsx';
 import { documentUnique } from './documentUnique.jsx';
@@ -43,21 +47,16 @@ import { tracabilite } from './tracabilite.jsx';
 /** Catégories de l'accueil, dans l'ordre d'une démarche qualité. */
 export const CATEGORIES = [
   { k: 'probleme', nom: 'Résoudre un problème', outils: [qqoqcp, pareto, ishikawa, cinqPourquoi, huitD, ficheNc, reclamations] },
-  { k: 'risques', nom: 'Risques, santé-sécurité et environnement', outils: [matriceRisques, amdec, documentUnique, registreAccidents, planUrgence, aspectsEnv] },
-  { k: 'aliments', nom: 'Hygiène et sécurité des aliments', outils: [haccp, planNettoyage, controleReception, tracabilite] },
+  { k: 'risques', nom: 'Risques, santé-sécurité et environnement', outils: [matriceRisques, amdec, documentUnique, registreAccidents, planUrgence, aspectsEnv, dechets] },
+  { k: 'aliments', nom: 'Hygiène et sécurité des aliments', outils: [haccp, planNettoyage, releveTemperatures, nuisibles, controleReception, tracabilite] },
   { k: 'audits', nom: 'Audits et normes', outils: [diagnosticPme, auditIso9001, auditHaccp, auditIso45001, auditIso14001, audit5s, programmeAudits] },
-  { k: 'piloter', nom: 'Piloter et mesurer', outils: [planAction, pdca, indicateurs, carteControle, satisfactionClient, revueDirection, swot] },
+  { k: 'piloter', nom: 'Piloter et mesurer', outils: [planAction, pdca, indicateurs, carteControle, capabilite, satisfactionClient, revueDirection, swot] },
   { k: 'systeme', nom: 'Système qualité et documents', outils: [politiqueQualite, cartographie, ficheProcessus, modeOperatoire, veilleReglementaire] },
   { k: 'ressources', nom: 'Personnel, fournisseurs et équipements', outils: [fichePoste, matriceCompetences, planFormation, evalFournisseurs, etalonnage] },
 ];
 
 export const OUTILS = CATEGORIES.flatMap((c) => c.outils);
 
-export const BIENTOT = [
-  { id: 'releve-temperatures', nom: 'Relevé de températures', ico: '🌡️', court: 'Suivre les températures des frigos et chambres froides, avec alertes.' },
-  { id: 'nuisibles', nom: 'Lutte contre les nuisibles', ico: '🐀', court: 'Plan des pièges, passages du prestataire et constats.' },
-  { id: 'capabilite', nom: 'Capabilité (Cp, Cpk)', ico: '📐', court: 'Savoir si un procédé tient les tolérances, à partir de mesures.' },
-  { id: 'dechets', nom: 'Registre des déchets', ico: '♻️', court: 'Suivre les déchets produits, triés et enlevés, par filière.' },
-];
+export const BIENTOT = [];
 
 export const outil = (id) => OUTILS.find((o) => o.id === id);
