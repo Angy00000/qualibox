@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
 import { Accueil, Cadre, MonEntreprise, Diagnostic, PageOutil } from './pages.jsx';
 import { inject } from '@vercel/analytics';
+import { Pme } from './pme/Pme.jsx';
 import './styles.css';
 
 // Mesure d'audience Vercel (pages vues, sans cookie).
@@ -25,6 +26,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="outil/:id" element={<PageOutil />} />
           <Route path="mon-entreprise" element={<MonEntreprise />} />
           <Route path="diagnostic" element={<Diagnostic />} />
+          <Route path="pme" element={<Pme />} />
+          <Route path="pme/:module" element={<Pme />} />
           <Route path="*" element={<Accueil />} />
         </Route>
       </Routes>

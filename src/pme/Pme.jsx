@@ -1,0 +1,867 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
+import { Champ } from '../components/Champs.jsx';
+import { Doc } from '../components/Doc.jsx';
+import { aujourdhui, creerPdf, dateFr, lireEntreprise, telecharger } from '../lib.js';
+import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
+import './pme.css';
+
+/* ---------- Données et outils ---------- */
+const CLE = 'qb:pme';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const jours = (iso) => (iso ? Math.floor((new Date(aujourdhui()) - new Date(iso)) / 86400000) : Infinity);
+const ajoute = (iso, n) => { const d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const nombre = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const POINTS = { oui: 1, partiel: 0.5, non: 0 };
+
+const VIDE = () => ({
+  profil: { nom: '', activite: 'jus', responsable: '', effectif: '', adresse: '', telephone: '', eau: 'reseau', froid: true, produits: '' },
+  limites: {}, valide: null, diag: {}, audits: [], registres: [], nettoyage: [], nc: [], mp: [], prod: [], fournisseurs: [], personnel: [], exemple: false,
+  delais: { visite: 365, formation: 365 },
+});
+
+function exemple() {
+  const j = (n) => ajoute(aujourdhui(), -n);
+  const d = VIDE();
+  const mp1 = uid(), mp2 = uid(), mp3 = uid();
+  return {
+    ...d, exemple: true,
+    profil: { nom: 'Jus Kër Yaay', activite: 'jus', responsable: 'Awa Diop', effectif: '6', adresse: 'Parcelles Assainies, Unité 15, Dakar', telephone: '77 000 00 00', eau: 'reseau', froid: true, produits: 'Jus de bissap, bouye et gingembre en bouteilles de 33 cl et 1 L' },
+    diag: Object.fromEntries(ITEMS.map((it, i) => [it.id, i % 5 === 3 ? 'non' : i % 4 === 1 ? 'partiel' : 'oui'])),
+    audits: [{ id: uid(), date: j(160), auditeur: 'Awa Diop', score: 54 }, { id: uid(), date: j(20), auditeur: 'Awa Diop', score: 68 }],
+    registres: [
+      { id: uid(), etape: 5, date: j(2), heure: '09:10', lot: 'B-1207-1', valeur: '88', conforme: true, commentaire: '', visa: 'AD' },
+      { id: uid(), etape: 6, date: j(2), heure: '09:40', lot: 'B-1207-1', valeur: '84', conforme: true, commentaire: '', visa: 'AD' },
+      { id: uid(), etape: 7, date: j(2), heure: '18:00', lot: '', valeur: '3', conforme: true, commentaire: '', visa: 'FS' },
+      { id: uid(), etape: 5, date: j(1), heure: '09:05', lot: 'B-1208-1', valeur: '82', conforme: false, commentaire: 'Gaz terminé en cours de chauffe', visa: 'AD' },
+      { id: uid(), etape: 5, date: j(1), heure: '10:20', lot: 'B-1208-1', valeur: '86', conforme: true, commentaire: 'Lot repasteurisé', visa: 'AD' },
+      { id: uid(), etape: 7, date: j(1), heure: '08:00', lot: '', valeur: '4', conforme: true, commentaire: '', visa: 'FS' },
+    ],
+    nettoyage: [{ id: uid(), date: j(1), zone: 'Plans de travail', visa: 'FS' }, { id: uid(), date: j(1), zone: 'Cuves et tamis', visa: 'MN' }],
+    nc: [
+      { id: uid(), num: 'NC-001', date: j(1), source: 'Registre CCP', description: 'Pasteurisation : 82 °C (limite ≥ 85 °C)', lot: 'B-1208-1', gravite: 'majeure', correction: 'Lot repasteurisé à 86 °C pendant 15 min', pq: ['La température n’a pas atteint 85 °C', 'Le gaz s’est terminé pendant la chauffe', 'La bouteille de gaz n’a pas été vérifiée avant', 'Pas de bouteille de réserve', 'Aucun stock minimum défini pour le gaz'], action: 'Toujours une bouteille de gaz pleine en réserve ; vérification avant chaque lot', resp: 'Awa Diop', echeance: ajoute(aujourdhui(), 7), statut: 'en cours', efficacite: '' },
+      { id: uid(), num: 'NC-002', date: j(20), source: 'Audit interne', description: 'Pas de moustiquaire à la fenêtre de la salle de production', lot: '', gravite: 'mineure', correction: '', pq: ['', '', '', '', ''], action: 'Poser une moustiquaire', resp: 'Moussa Ndiaye', echeance: j(5), statut: 'ouverte', efficacite: '' },
+    ],
+    mp: [
+      { id: mp1, date: j(4), matiere: 'Fleurs de bissap séchées', fournisseur: 'GIE Ndeye Fatou', lotF: 'BS-25-11', qte: '25 kg', dlc: ajoute(aujourdhui(), 200), lot: 'MP-1204-1' },
+      { id: mp2, date: j(4), matiere: 'Sucre en poudre', fournisseur: 'CSS distributeur Thiaroye', lotF: 'S2611', qte: '50 kg', dlc: ajoute(aujourdhui(), 500), lot: 'MP-1204-2' },
+      { id: mp3, date: j(3), matiere: 'Bouteilles PET 33 cl', fournisseur: 'Emballages Dakar', lotF: 'PET-881', qte: '1 000', dlc: '', lot: 'MP-1205-1' },
+    ],
+    prod: [
+      { id: uid(), date: j(2), produit: 'Jus de bissap 33 cl', lot: 'B-1207-1', qte: '240 bouteilles', mps: [mp1, mp2, mp3], clients: 'Boutique Keur Massar ; Cantine École Saint Jean' },
+      { id: uid(), date: j(1), produit: 'Jus de bissap 33 cl', lot: 'B-1208-1', qte: '200 bouteilles', mps: [mp1, mp2, mp3], clients: 'Supérette Unité 15' },
+    ],
+    fournisseurs: [
+      { id: uid(), nom: 'GIE Ndeye Fatou', produit: 'Fleurs de bissap', contact: '77 111 11 11', notes: { q: 4, d: 4, h: 3, doc: 2 }, date: j(60) },
+      { id: uid(), nom: 'Emballages Dakar', produit: 'Bouteilles PET', contact: '33 800 00 00', notes: { q: 5, d: 3, h: 4, doc: 5 }, date: j(60) },
+      { id: uid(), nom: 'Vendeur marché Tilène', produit: 'Gingembre frais', contact: '', notes: { q: 2, d: 3, h: 1, doc: 1 }, date: j(30) },
+    ],
+    personnel: [
+      { id: uid(), nom: 'Awa Diop', poste: 'Gérante, responsable qualité', visite: j(100), formation: j(100) },
+      { id: uid(), nom: 'Fatou Sarr', poste: 'Opératrice production', visite: j(380), formation: j(200) },
+      { id: uid(), nom: 'Moussa Ndiaye', poste: 'Livreur, entretien', visite: j(30), formation: '' },
+    ],
+  };
+}
+
+function charger() {
+  try { const v = JSON.parse(localStorage.getItem(CLE) || 'null'); if (v) return { ...VIDE(), ...v, profil: { ...VIDE().profil, ...v.profil } }; } catch { /* rien */ }
+  return exemple();
+}
+
+/* Étapes du plan avec les limites adaptées par l'entreprise. */
+export function etapesDe(s) {
+  const a = ACTIVITES[s.profil.activite] || ACTIVITES.jus;
+  const eauRisque = s.profil.eau !== 'reseau';
+  return a.steps.map((st, i) => {
+    const c = { ...st, i, d: [...st.d] };
+    if (st.w && eauRisque) { c.d.push(['B', `Eau de ${s.profil.eau} non traitée`]); c.m += ' ; eau chlorée avant usage et analysée chaque année'; }
+    if (st.p) {
+      const o = s.limites[`${s.profil.activite}:${i}`];
+      c.p = { ...st.p, norme: st.p.lim, adapte: !!o, ...(o || {}) };
+    }
+    return c;
+  });
+}
+const conformeA = (p, valeur) => {
+  const v = nombre(valeur);
+  if (!p?.num || v === null) return null;
+  if (p.num.min != null) return v >= p.num.min;
+  return v <= p.num.max;
+};
+const scoreDiag = (diag) => {
+  const rep = ITEMS.filter((it) => diag[it.id] && diag[it.id] !== 'na');
+  return rep.length ? Math.round((rep.reduce((t, it) => t + POINTS[diag[it.id]], 0) / rep.length) * 100) : 0;
+};
+const scoreFournisseur = (f) => Math.round(((f.notes.q * 2 + f.notes.d + f.notes.h * 2 + f.notes.doc) / 30) * 100);
+const statutFournisseur = (sc) => (sc >= 70 ? ['Agréé', 'ok'] : sc >= 50 ? ['Sous surveillance', 'att'] : ['Non agréé', 'ko']);
+
+const MODULES = [
+  ['', 'Tableau de bord'], ['profil', 'Entreprise'], ['diagnostic', 'Diagnostic et audit'], ['haccp', 'Plan HACCP'],
+  ['documents', 'Documents'], ['registres', 'Registres'], ['nc', 'Non-conformités'], ['tracabilite', 'Traçabilité'],
+  ['fournisseurs', 'Fournisseurs'], ['personnel', 'Personnel'], ['indicateurs', 'Indicateurs'],
+];
+
+/* ---------- Petits composants ---------- */
+const Sel = ({ label, value, onChange, options }) => (
+  <div className="champ"><label>{label}</label>
+    <select value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  </div>
+);
+const Pill = ({ t }) => <span className={`pm-pill ${t}`}>{STATUTS[t]}</span>;
+const Etat = ({ k, children }) => <span className={`pm-etat ${k}`}>{children}</span>;
+const Vide = ({ children }) => <p className="pm-vide">{children}</p>;
+function Tete({ titre, texte, children }) {
+  return <div className="pm-tete"><div><h2>{titre}</h2>{texte && <p>{texte}</p>}</div>{children && <div className="pm-actions">{children}</div>}</div>;
+}
+
+/* ---------- Page principale ---------- */
+export function Pme() {
+  const { module = '' } = useParams();
+  const [s, setS] = useState(charger);
+  const [job, setJob] = useState(null);
+  const [toast, setToast] = useState('');
+  const capture = useRef(null);
+  const ent = useMemo(() => { const e = lireEntreprise(); return { ...e, nom: s.profil.nom || e.nom }; }, [s.profil.nom]);
+
+  useEffect(() => { try { localStorage.setItem(CLE, JSON.stringify(s)); } catch { /* plein */ } }, [s]);
+  useEffect(() => { document.title = 'QualiBox PME · Système qualité de votre entreprise'; }, []);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => {
+    if (!job) return;
+    let annule = false;
+    (async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      try {
+        const blob = await creerPdf(capture.current);
+        if (!annule) { telecharger(blob, `QualiBox-PME-${job.fichier}.pdf`); setToast('PDF téléchargé.'); }
+      } catch { setToast('Le PDF n’a pas pu être créé. Réessayez.'); }
+      if (!annule) setJob(null);
+    })();
+    return () => { annule = true; };
+  }, [job]);
+
+  if (!MODULES.some(([k]) => k === module)) return <Navigate to="/pme" replace />;
+  const maj = (patch) => setS((x) => ({ ...x, ...(typeof patch === 'function' ? patch(x) : patch) }));
+  const pdf = (titre, fichier, contenu, sujet) => { if (!job) setJob({ titre, fichier, contenu, sujet }); };
+  const ctx = { s, maj, pdf, occupe: !!job, toast: setToast, etapes: etapesDe(s), act: ACTIVITES[s.profil.activite] || ACTIVITES.jus };
+  const Vue = { '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
+
+  return (
+    <main className="pm">
+      <div className="pm-haut">
+        <div className="fil"><Link to="/">QualiBox</Link> › PME</div>
+        <div className="pm-titre">
+          <div>
+            <h1>QualiBox PME</h1>
+            <p>{s.profil.nom || 'Votre entreprise'} · {ctx.act.nom}</p>
+          </div>
+          <button type="button" className="btn principal" disabled={!!job} onClick={() => pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{job ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+        </div>
+        {s.exemple && (
+          <div className="pm-bandeau">
+            <span>Vous regardez un exemple (Jus Kër Yaay). Remplacez-le par votre entreprise quand vous êtes prêt.</span>
+            <button type="button" className="btn secondaire petit" onClick={() => { if (window.confirm('Effacer l’exemple et commencer avec votre entreprise ?')) setS(VIDE()); }}>Commencer avec mon entreprise</button>
+          </div>
+        )}
+        <nav className="pm-nav" aria-label="Modules">
+          {MODULES.map(([k, n]) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{n}</NavLink>)}
+        </nav>
+      </div>
+      <div className="pm-corps"><Vue ctx={ctx} /></div>
+      <div className="hors-ecran" aria-hidden="true">
+        {job && <div ref={capture}><Doc outil={{ nom: job.titre }} entreprise={ent} meta={{ titre: job.sujet || s.profil.nom, date: aujourdhui(), redacteur: s.profil.responsable, reference: 'QB-PME' }}>{job.contenu}</Doc></div>}
+      </div>
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </main>
+  );
+}
+
+/* ---------- Tableau de bord ---------- */
+function alertesDe(s, etapes) {
+  const a = [];
+  s.personnel.forEach((p) => {
+    if (jours(p.visite) > s.delais.visite) a.push(['ko', `Visite médicale expirée : ${p.nom}`, 'personnel']);
+    else if (jours(p.visite) > s.delais.visite - 30) a.push(['att', `Visite médicale à renouveler bientôt : ${p.nom}`, 'personnel']);
+    if (!p.formation) a.push(['ko', `Formation hygiène jamais faite : ${p.nom}`, 'personnel']);
+    else if (jours(p.formation) > s.delais.formation) a.push(['att', `Rappel de formation hygiène dû : ${p.nom}`, 'personnel']);
+  });
+  s.nc.filter((n) => n.statut !== 'clôturée' && n.echeance && n.echeance < aujourdhui()).forEach((n) => a.push(['ko', `${n.num} en retard : ${n.description}`, 'nc']));
+  s.fournisseurs.filter((f) => scoreFournisseur(f) < 50).forEach((f) => a.push(['att', `Fournisseur non agréé encore utilisé ? ${f.nom}`, 'fournisseurs']));
+  const derAudit = s.audits.map((x) => x.date).sort().pop();
+  if (!derAudit || jours(derAudit) > 365) a.push(['att', 'Audit interne à réaliser (plus d’un an ou jamais fait)', 'diagnostic']);
+  if (!s.valide) a.push(['att', 'Plan HACCP pas encore validé', 'haccp']);
+  const aSurveiller = etapes.filter((e) => e.p);
+  if (aSurveiller.length && !s.registres.some((r) => jours(r.date) <= 1)) a.push(['att', 'Aucun relevé de surveillance hier ni aujourd’hui', 'registres']);
+  return a;
+}
+
+function Bord({ ctx }) {
+  const { s, etapes } = ctx;
+  const sc = scoreDiag(s.diag);
+  const rec = s.registres.filter((r) => jours(r.date) <= 30);
+  const ouvertes = s.nc.filter((n) => n.statut !== 'clôturée');
+  const alertes = alertesDe(s, etapes);
+  const route = [
+    ['Décrire l’entreprise', !!(s.profil.nom && s.profil.responsable), 'profil'],
+    ['Faire le diagnostic de départ', Object.keys(s.diag).length >= ITEMS.length * 0.8, 'diagnostic'],
+    ['Valider le plan HACCP', !!s.valide, 'haccp'],
+    ['Imprimer et afficher les documents', !!s.docsImprimes, 'documents'],
+    ['Remplir les registres chaque jour', rec.length >= 5, 'registres'],
+    ['Évaluer les fournisseurs', s.fournisseurs.length > 0, 'fournisseurs'],
+    ['Suivre le personnel', s.personnel.length > 0, 'personnel'],
+    ['Tenir la traçabilité', s.prod.length > 0, 'tracabilite'],
+    ['Faire un audit interne', s.audits.length > 0, 'diagnostic'],
+  ];
+  const fait = route.filter((r) => r[1]).length;
+  return (
+    <>
+      <div className="pm-chiffres">
+        <div className="cle"><b>{sc} %</b><span>Bonnes pratiques en place</span></div>
+        <div><b>{rec.length ? pct(rec.filter((r) => r.conforme).length, rec.length) : '—'}{rec.length ? ' %' : ''}</b><span>Relevés conformes, 30 jours ({rec.length})</span></div>
+        <div><b>{ouvertes.length}</b><span>Non-conformités ouvertes</span></div>
+        <div><b>{fait}/{route.length}</b><span>Étapes de la démarche</span></div>
+      </div>
+      <div className="pm-deux">
+        <section className="panneau">
+          <h2>Feuille de route</h2>
+          <ol className="pm-route">
+            {route.map(([t, ok, k], i) => <li key={t} className={ok ? 'ok' : ''}><span>{ok ? '✓' : i + 1}</span><Link to={`/pme/${k}`}>{t}</Link></li>)}
+          </ol>
+        </section>
+        <section className="panneau">
+          <h2>Alertes ({alertes.length})</h2>
+          {alertes.length ? <ul className="pm-alertes">{alertes.map(([k, t, m], i) => <li key={i} className={k}><Link to={`/pme/${m}`}>{t}</Link></li>)}</ul> : <Vide>Rien à signaler. Tout est à jour.</Vide>}
+        </section>
+      </div>
+      <section className="panneau" style={{ marginTop: 16 }}>
+        <h2>Bonnes pratiques par chapitre</h2>
+        <Barres lignes={CHAPITRES.map((c) => [c.nom, scoreDiag(Object.fromEntries(c.items.map((_, i) => [`${c.k}${i}`, s.diag[`${c.k}${i}`]]).filter(([, v]) => v)))])} />
+      </section>
+    </>
+  );
+}
+
+function Barres({ lignes, unite = '%' }) {
+  return (
+    <div className="pm-barres">
+      {lignes.map(([n, v]) => <div key={n} className="pm-barre"><span>{n}</span><div><i style={{ width: `${Math.max(0, Math.min(100, v))}%` }} className={v >= 80 ? 'ok' : v >= 50 ? 'att' : 'ko'} /></div><b>{v}{unite}</b></div>)}
+    </div>
+  );
+}
+
+/* ---------- Entreprise ---------- */
+function Profil({ ctx }) {
+  const { s, maj } = ctx;
+  const p = s.profil;
+  const set = (patch) => maj((x) => ({ profil: { ...x.profil, ...patch }, exemple: false }));
+  return (
+    <>
+      <Tete titre="Votre entreprise" texte="Ces réponses servent à rédiger le plan HACCP, les procédures et tous les documents." />
+      <div className="pm-deux">
+        <section className="panneau">
+          <Champ label="Nom de l’entreprise" value={p.nom} onChange={(v) => set({ nom: v })} />
+          <Sel label="Activité" value={p.activite} onChange={(v) => set({ activite: v })} options={Object.entries(ACTIVITES).map(([k, a]) => [k, a.nom])} />
+          <Champ label="Produits fabriqués" value={p.produits} onChange={(v) => set({ produits: v })} multi rows={2} />
+          <div className="deux">
+            <Champ label="Responsable qualité" value={p.responsable} onChange={(v) => set({ responsable: v })} />
+            <Champ label="Nombre d’employés" type="number" value={p.effectif} onChange={(v) => set({ effectif: v })} />
+          </div>
+        </section>
+        <section className="panneau">
+          <Champ label="Adresse" value={p.adresse} onChange={(v) => set({ adresse: v })} />
+          <Champ label="Téléphone" value={p.telephone} onChange={(v) => set({ telephone: v })} />
+          <Sel label="Source d’eau" value={p.eau} onChange={(v) => set({ eau: v })} options={[['reseau', 'Réseau public (SEN’EAU)'], ['forage', 'Forage'], ['puits', 'Puits']]} />
+          <Sel label="Froid disponible" value={p.froid ? 'oui' : 'non'} onChange={(v) => set({ froid: v === 'oui' })} options={[['oui', 'Réfrigérateur ou chambre froide'], ['non', 'Aucun']]} />
+          <div className="deux">
+            <Champ label="Validité visite médicale (jours)" type="number" value={s.delais.visite} onChange={(v) => maj((x) => ({ delais: { ...x.delais, visite: Number(v) || 365 } }))} />
+            <Champ label="Rappel formation (jours)" type="number" value={s.delais.formation} onChange={(v) => maj((x) => ({ delais: { ...x.delais, formation: Number(v) || 365 } }))} />
+          </div>
+          <p className="aide">Le logo se règle dans <Link to="/mon-entreprise">Mon entreprise</Link> ; il apparaît sur tous les PDF.</p>
+        </section>
+      </div>
+      {p.eau === 'puits' && <p className="pm-alerte ko">Eau de puits : chloration obligatoire et analyse microbiologique avant tout usage en production.</p>}
+      {!p.froid && ACTIVITES[p.activite].steps.some((x) => x.f) && <p className="pm-alerte ko">Sans froid, les étapes de stockage ne peuvent pas être maîtrisées : production et vente le jour même, ou réfrigérateur à prévoir en priorité.</p>}
+    </>
+  );
+}
+
+/* ---------- Diagnostic et audit ---------- */
+function Diagnostic({ ctx }) {
+  const { s, maj, pdf, occupe, toast } = ctx;
+  const [auditeur, setAuditeur] = useState(s.profil.responsable);
+  const sc = scoreDiag(s.diag);
+  const repondre = (id, v) => maj((x) => ({ diag: { ...x.diag, [id]: v } }));
+  const ecarts = ITEMS.filter((it) => s.diag[it.id] === 'non' || s.diag[it.id] === 'partiel');
+  const enregistrer = () => {
+    maj((x) => ({ audits: [...x.audits, { id: uid(), date: aujourdhui(), auditeur, score: sc, reponses: x.diag }] }));
+    toast('Audit enregistré.');
+  };
+  const creerNc = () => {
+    maj((x) => {
+      const exist = new Set(x.nc.map((c) => c.description));
+      const nouvelles = ecarts.filter((it) => !exist.has(it.t)).map((it, k) => nouvelleNc(x, { source: 'Audit interne', description: it.t, gravite: x.diag[it.id] === 'non' ? 'majeure' : 'mineure' }, k + 1));
+      return { nc: [...x.nc, ...nouvelles] };
+    });
+    toast('Actions créées dans les non-conformités.');
+  };
+  return (
+    <>
+      <Tete titre={`Diagnostic : ${sc} %`} texte={`${ITEMS.length} exigences tirées de l’ISO/TS 22002-1, de l’ISO 22000 et du Codex. Répondez honnêtement : chaque « non » devient une action.`}>
+        <button type="button" className="btn secondaire petit" onClick={creerNc} disabled={!ecarts.length}>Créer les actions ({ecarts.length})</button>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Rapport d’audit interne', 'audit', <DocAudit s={s} auditeur={auditeur} />, `Audit du ${dateFr(aujourdhui())}`)}>Rapport PDF</button>
+      </Tete>
+      {CHAPITRES.map((c) => (
+        <section className="panneau pm-chap" key={c.k}>
+          <h2>{c.nom} <small>{c.ref}</small></h2>
+          {c.items.map((t, i) => {
+            const id = `${c.k}${i}`;
+            return (
+              <div className="pm-q" key={id}>
+                <span>{t}</span>
+                <div className="pm-rep" role="radiogroup" aria-label={t}>
+                  {[['oui', 'Oui'], ['partiel', 'Partiel'], ['non', 'Non'], ['na', 'N/A']].map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={s.diag[id] === v} className={`r-${v}${s.diag[id] === v ? ' on' : ''}`} onClick={() => repondre(id, v)}>{l}</button>)}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      ))}
+      <section className="panneau">
+        <h2>Enregistrer comme audit interne</h2>
+        <div className="pm-ligne">
+          <Champ label="Auditeur" value={auditeur} onChange={setAuditeur} />
+          <button type="button" className="btn principal" onClick={enregistrer}>Enregistrer l’audit du {dateFr(aujourdhui())}</button>
+        </div>
+        {s.audits.length > 0 && <Barres lignes={[...s.audits].sort((a, b) => a.date.localeCompare(b.date)).map((a) => [`${dateFr(a.date)} · ${a.auditeur || ''}`, a.score])} />}
+      </section>
+    </>
+  );
+}
+
+function nouvelleNc(x, champs, decal = 1) {
+  const num = `NC-${String(x.nc.length + decal).padStart(3, '0')}`;
+  return { id: uid(), num, date: aujourdhui(), source: '', description: '', lot: '', gravite: 'mineure', correction: '', pq: ['', '', '', '', ''], action: '', resp: x.profil.responsable, echeance: ajoute(aujourdhui(), 15), statut: 'ouverte', efficacite: '', ...champs };
+}
+
+/* ---------- Plan HACCP ---------- */
+function Haccp({ ctx }) {
+  const { s, maj, pdf, occupe, etapes, act } = ctx;
+  const [sel, setSel] = useState(etapes.findIndex((e) => e.t === 'ccp'));
+  const e = etapes[Math.max(0, Math.min(sel, etapes.length - 1))];
+  const cle = `${s.profil.activite}:${e.i}`;
+  const adapter = (patch) => maj((x) => ({ limites: { ...x.limites, [cle]: { ...(x.limites[cle] || {}), ...patch } }, valide: null }));
+  const remettre = () => maj((x) => { const l = { ...x.limites }; delete l[cle]; return { limites: l, valide: null }; });
+  const nb = etapes.filter((x) => x.t === 'ccp').length;
+  return (
+    <>
+      <Tete titre={`Plan HACCP · ${act.court}`} texte={`${etapes.length} étapes analysées, ${nb} points critiques. Les limites suivent les normes citées ; adaptez-les si votre procédé est validé autrement.`}>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Plan HACCP', 'plan-haccp', <DocHaccp s={s} etapes={etapes} act={act} />, act.nom)}>Plan HACCP en PDF</button>
+      </Tete>
+      <div className="pm-flux" style={{ '--n': etapes.length }}>
+        {etapes.map((x, i) => <button key={i} type="button" className={`pm-st ${x.t}${i === e.i ? ' on' : ''}`} onClick={() => setSel(i)}><b>{i + 1}</b><span>{x.e}</span><Pill t={x.t} /></button>)}
+      </div>
+      <section className="panneau pm-detail">
+        <div>
+          <h2>Étape {e.i + 1} : {e.e}</h2>
+          <ul className="pm-dangers">{e.d.map(([t, d], i) => <li key={i}><span className={`pm-chip c${t}`} title={TYPES[t]}>{t}</span>{d}</li>)}</ul>
+          <p><b>Mesure de maîtrise :</b> {e.m}.</p>
+        </div>
+        <div>
+          {e.p ? (
+            <>
+              <Champ label="Limite critique" value={e.p.lim} onChange={(v) => adapter({ lim: v })} multi rows={2} />
+              <p className="pm-ref">{e.p.adapte ? <>Adaptée par l’entreprise. Norme : {e.p.norme} <button type="button" className="lien" onClick={remettre}>Revenir à la norme</button></> : <>Référence : {e.p.ref}</>}</p>
+              {e.p.num && (
+                <div className="deux">
+                  <Sel label="Contrôle automatique" value={e.p.num.min != null ? 'min' : 'max'} onChange={(v) => { const val = e.p.num.min ?? e.p.num.max; adapter({ num: { u: e.p.num.u, [v]: val } }); }} options={[['min', 'Valeur minimale'], ['max', 'Valeur maximale']]} />
+                  <Champ label={`Valeur (${e.p.num.u})`} type="number" value={e.p.num.min ?? e.p.num.max} onChange={(v) => adapter({ num: { u: e.p.num.u, [e.p.num.min != null ? 'min' : 'max']: nombre(v) ?? 0 } })} />
+                </div>
+              )}
+              <Champ label="Surveillance" value={e.p.surv} onChange={(v) => adapter({ surv: v })} />
+              <Champ label="Action corrective" value={e.p.corr} onChange={(v) => adapter({ corr: v })} />
+            </>
+          ) : <Vide>Étape maîtrisée par les bonnes pratiques d’hygiène. Pas de surveillance enregistrée spécifique.</Vide>}
+        </div>
+      </section>
+      <section className="panneau">
+        <h2>Validation du plan</h2>
+        {s.valide ? <p>Plan validé le <b>{dateFr(s.valide.date)}</b> par <b>{s.valide.par}</b>. Toute modification d’une limite demande une nouvelle validation.</p>
+          : <div className="pm-ligne"><p style={{ margin: 0 }}>L’équipe HACCP relit chaque étape, puis valide.</p><button type="button" className="btn principal" onClick={() => maj({ valide: { date: aujourdhui(), par: s.profil.responsable || 'Responsable qualité' } })}>Valider le plan</button></div>}
+      </section>
+      <section className="panneau"><h2>Plan de maîtrise</h2><TablePlan etapes={etapes} /></section>
+      <section className="panneau"><h2>Analyse des dangers</h2><TableAnalyse etapes={etapes} /></section>
+    </>
+  );
+}
+
+const TablePlan = ({ etapes }) => (
+  <div className="pm-scroll"><table className="pm-table">
+    <thead><tr><th>Étape</th><th>Statut</th><th>Limite critique</th><th>Référence</th><th>Surveillance</th><th>Action corrective</th><th>Enregistrement</th></tr></thead>
+    <tbody>{etapes.filter((x) => x.p).map((x) => <tr key={x.i}><td><b>{x.i + 1}. {x.e}</b></td><td><Pill t={x.t} /></td><td>{x.p.lim}</td><td className="pm-petit">{x.p.adapte ? `Adaptée (norme : ${x.p.ref})` : x.p.ref}</td><td>{x.p.surv}</td><td>{x.p.corr}</td><td>{x.p.enr}</td></tr>)}</tbody>
+  </table></div>
+);
+const TableAnalyse = ({ etapes }) => (
+  <div className="pm-scroll"><table className="pm-table">
+    <thead><tr><th>Étape</th><th>Dangers</th><th>Mesure de maîtrise</th><th>Statut</th></tr></thead>
+    <tbody>{etapes.map((x) => <tr key={x.i}><td><b>{x.i + 1}. {x.e}</b></td><td>{x.d.map(([t, d], j) => <div key={j}><b>{t}</b> {d}</div>)}</td><td>{x.m}</td><td><Pill t={x.t} /></td></tr>)}</tbody>
+  </table></div>
+);
+
+/* ---------- Documents ---------- */
+function Documents({ ctx }) {
+  const { s, maj, pdf, occupe, act } = ctx;
+  const [vu, setVu] = useState('politique');
+  const pr = PROCEDURES.find((x) => x.id === vu);
+  const imprimer = (x) => { maj({ docsImprimes: true }); pdf(x.nom, x.ref, <Procedure pr={x} s={s} act={act} />, `${x.ref} · ${x.nom}`); };
+  return (
+    <>
+      <Tete titre="Documents du système" texte={`${PROCEDURES.length} documents rédigés pour ${s.profil.nom || 'votre entreprise'}, avec la norme de référence de chacun. Imprimez-les, faites-les signer et affichez-les.`}>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Plan de nettoyage et désinfection', 'plan-nettoyage', <TableNettoyage s={s} />, 'Plan de nettoyage')}>Plan de nettoyage PDF</button>
+      </Tete>
+      <div className="pm-docs">
+        <ul className="pm-liste-docs">
+          {PROCEDURES.map((x) => <li key={x.id}><button type="button" className={x.id === vu ? 'on' : ''} onClick={() => setVu(x.id)}><small>{x.ref}</small>{x.nom}</button></li>)}
+        </ul>
+        <section className="panneau">
+          <div className="pm-ligne" style={{ marginBottom: 8 }}><h2 style={{ margin: 0 }}>{pr.ref} · {pr.nom}</h2><button type="button" className="btn principal petit" disabled={occupe} onClick={() => imprimer(pr)}>PDF</button></div>
+          <div className="pm-lecture"><Procedure pr={pr} s={s} act={act} /></div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Procedure({ pr, s, act }) {
+  const nom = s.profil.nom || 'L’entreprise';
+  if (pr.corps) {
+    const c = pr.corps(s.profil, act);
+    return (
+      <div>
+        <p className="pm-norme">Référence : {pr.norme}</p>
+        <p>{c.intro}</p>
+        <h2>Nos engagements</h2>
+        <ul>{c.engagements.map((t) => <li key={t}>{t}</li>)}</ul>
+        <h2>Nos objectifs mesurables</h2>
+        <ul>{c.objectifs.map((t) => <li key={t}>{t}</li>)}</ul>
+        <Signature s={s} />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="pm-norme">Référence : {pr.norme}</p>
+      <h2>Objet et domaine</h2>
+      <p>Cette procédure décrit comment {nom} maîtrise : {pr.nom.toLowerCase()}. Elle s’applique à toute l’équipe ({s.profil.effectif || '…'} personnes) et à toutes les activités : {act.court.toLowerCase()}.</p>
+      <h2>Responsable</h2>
+      <p>{s.profil.responsable || 'Le responsable qualité'} veille à l’application de cette procédure et à la tenue des enregistrements.</p>
+      <h2>Déroulement</h2>
+      <ol>{pr.etapes.map((t) => <li key={t}>{t}</li>)}</ol>
+      {pr.id === 'nettoyage' && <TableNettoyage s={s} />}
+      <h2>Enregistrements</h2>
+      <ul>{pr.enr.map((t) => <li key={t}>{t}</li>)}</ul>
+      <Signature s={s} />
+    </div>
+  );
+}
+const Signature = ({ s }) => (
+  <table className="pm-table pm-sign evite-coupure"><thead><tr><th>Rédigé par</th><th>Approuvé par</th><th>Date d’application</th></tr></thead>
+    <tbody><tr><td>{s.profil.responsable || ' '}</td><td>Direction</td><td>{dateFr(aujourdhui())}</td></tr></tbody></table>
+);
+const TableNettoyage = ({ s }) => (
+  <div className="pm-scroll"><table className="pm-table">
+    <thead><tr><th>Zone ou équipement</th><th>Fréquence</th><th>Méthode</th><th>Produit</th><th>Responsable</th></tr></thead>
+    <tbody>{zones(s.profil.activite, s.profil.froid).map((z) => <tr key={z[0]}><td><b>{z[0]}</b></td><td>{z[1]}</td><td>{z[2]}</td><td>{z[3]}</td><td>{s.profil.responsable || 'Équipe'}</td></tr>)}</tbody>
+  </table></div>
+);
+
+/* ---------- Registres ---------- */
+function Registres({ ctx }) {
+  const { s, maj, pdf, occupe, etapes, toast } = ctx;
+  const suivis = etapes.filter((x) => x.p);
+  const [onglet, setOnglet] = useState(String(suivis[0]?.i ?? 'net'));
+  const vide = { date: aujourdhui(), heure: new Date().toTimeString().slice(0, 5), lot: '', valeur: '', conforme: 'oui', commentaire: '', visa: '' };
+  const [f, setF] = useState(vide);
+  const [zone, setZone] = useState(zones(s.profil.activite, s.profil.froid)[0][0]);
+  const [visaN, setVisaN] = useState('');
+  const e = etapes.find((x) => String(x.i) === onglet && x.p);
+  const auto = e?.p ? conformeA(e.p, f.valeur) : null;
+  const ajouter = () => {
+    const conforme = auto ?? f.conforme === 'oui';
+    const r = { id: uid(), etape: e.i, ...f, conforme };
+    maj((x) => {
+      const out = { registres: [...x.registres, r] };
+      if (!conforme) out.nc = [...x.nc, nouvelleNc(x, { source: 'Registre CCP', description: `${e.e} : ${f.valeur || 'non conforme'}${e.p.num ? ` ${e.p.num.u}` : ''} (limite : ${e.p.lim})`, lot: f.lot, gravite: e.t === 'ccp' ? 'majeure' : 'mineure', correction: f.commentaire })];
+      return out;
+    });
+    toast(conforme ? 'Relevé enregistré.' : 'Écart enregistré : une non-conformité a été ouverte.');
+    setF({ ...vide, visa: f.visa });
+  };
+  const lignes = s.registres.filter((r) => String(r.etape) === onglet).sort((a, b) => (b.date + b.heure).localeCompare(a.date + a.heure));
+  return (
+    <>
+      <Tete titre="Registres" texte="Une saisie prend dix secondes. La valeur est comparée à la limite ; en cas d’écart, la non-conformité s’ouvre toute seule." />
+      <div className="puces pm-puces">
+        {suivis.map((x) => <button key={x.i} type="button" className={`puce${onglet === String(x.i) ? ' active' : ''}`} onClick={() => setOnglet(String(x.i))}>{x.p.enr}</button>)}
+        <button type="button" className={`puce${onglet === 'net' ? ' active' : ''}`} onClick={() => setOnglet('net')}>Nettoyage</button>
+      </div>
+      {onglet === 'net' ? (
+        <section className="panneau">
+          <h2>Registre de nettoyage</h2>
+          <div className="pm-saisie">
+            <Sel label="Zone" value={zone} onChange={setZone} options={zones(s.profil.activite, s.profil.froid).map((z) => [z[0], z[0]])} />
+            <Champ label="Visa" value={visaN} onChange={setVisaN} placeholder="Initiales" />
+            <button type="button" className="btn principal" onClick={() => { maj((x) => ({ nettoyage: [...x.nettoyage, { id: uid(), date: aujourdhui(), zone, visa: visaN }] })); toast('Nettoyage enregistré.'); }}>Nettoyage fait</button>
+          </div>
+          <TableSimple tete={['Date', 'Zone', 'Visa', '']} lignes={[...s.nettoyage].reverse().map((n) => [dateFr(n.date), n.zone, n.visa, <Suppr key="x" onClick={() => maj((x) => ({ nettoyage: x.nettoyage.filter((y) => y.id !== n.id) }))} />])} />
+        </section>
+      ) : e && (
+        <section className="panneau">
+          <div className="pm-ligne"><h2 style={{ margin: 0 }}>{e.p.enr} · étape {e.i + 1}</h2><button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf(e.p.enr, `registre-${e.i + 1}`, <DocRegistre e={e} lignes={lignes} />, `${e.e} · limite : ${e.p.lim}`)}>PDF</button></div>
+          <p className="pm-limite"><b>Limite :</b> {e.p.lim}</p>
+          <div className="pm-saisie">
+            <Champ label="Date" type="date" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
+            <Champ label="Heure" type="time" value={f.heure} onChange={(v) => setF({ ...f, heure: v })} />
+            <Champ label="Lot" value={f.lot} onChange={(v) => setF({ ...f, lot: v })} />
+            {e.p.num ? <Champ label={`Mesure (${e.p.num.u})`} value={f.valeur} onChange={(v) => setF({ ...f, valeur: v })} placeholder={String(e.p.num.min ?? e.p.num.max)} />
+              : <Sel label="Résultat" value={f.conforme} onChange={(v) => setF({ ...f, conforme: v })} options={[['oui', 'Conforme'], ['non', 'Non conforme']]} />}
+            <Champ label="Commentaire ou correction" value={f.commentaire} onChange={(v) => setF({ ...f, commentaire: v })} />
+            <Champ label="Visa" value={f.visa} onChange={(v) => setF({ ...f, visa: v })} placeholder="Initiales" />
+          </div>
+          <div className="pm-ligne">
+            <span>{auto === null ? '' : auto ? <Etat k="ok">Conforme</Etat> : <Etat k="ko">Hors limite</Etat>}</span>
+            <button type="button" className="btn principal" disabled={e.p.num && nombre(f.valeur) === null} onClick={ajouter}>Enregistrer</button>
+          </div>
+          <TableSimple tete={['Date', 'Heure', 'Lot', 'Mesure', 'Résultat', 'Commentaire', 'Visa', '']} lignes={lignes.map((r) => [dateFr(r.date), r.heure, r.lot, r.valeur, r.conforme ? <Etat k="ok">Conforme</Etat> : <Etat k="ko">Écart</Etat>, r.commentaire, r.visa, <Suppr key="x" onClick={() => maj((x) => ({ registres: x.registres.filter((y) => y.id !== r.id) }))} />])} />
+        </section>
+      )}
+    </>
+  );
+}
+const Suppr = ({ onClick }) => <button type="button" className="x" aria-label="Supprimer" onClick={() => { if (window.confirm('Supprimer cette ligne ?')) onClick(); }}>×</button>;
+const TableSimple = ({ tete, lignes }) => (lignes.length ? (
+  <div className="pm-scroll"><table className="pm-table"><thead><tr>{tete.map((t, i) => <th key={i}>{t}</th>)}</tr></thead>
+    <tbody>{lignes.map((l, i) => <tr key={i}>{l.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
+) : <Vide>Aucune ligne pour l’instant.</Vide>);
+
+/* ---------- Non-conformités ---------- */
+function NonConf({ ctx }) {
+  const { s, maj, pdf, occupe } = ctx;
+  const [ouvert, setOuvert] = useState(null);
+  const [filtre, setFiltre] = useState('actives');
+  const liste = s.nc.filter((n) => filtre === 'toutes' || (filtre === 'actives' ? n.statut !== 'clôturée' : n.statut === 'clôturée')).slice().reverse();
+  const set = (id, patch) => maj((x) => ({ nc: x.nc.map((n) => (n.id === id ? { ...n, ...patch } : n)) }));
+  return (
+    <>
+      <Tete titre="Non-conformités et actions correctives" texte="Constat, correction immédiate, cause racine par les 5 Pourquoi, action, échéance, vérification de l’efficacité.">
+        <button type="button" className="btn principal petit" onClick={() => { const id = uid(); maj((x) => ({ nc: [...x.nc, nouvelleNc(x, { source: 'Constat interne', id })] })); setOuvert(id); setFiltre('actives'); }}>Nouvelle</button>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Registre des non-conformités', 'non-conformites', <DocNc s={s} />, `${s.nc.length} fiches`)}>PDF</button>
+      </Tete>
+      <div className="puces pm-puces">{[['actives', 'Actives'], ['closes', 'Clôturées'], ['toutes', 'Toutes']].map(([k, l]) => <button key={k} type="button" className={`puce${filtre === k ? ' active' : ''}`} onClick={() => setFiltre(k)}>{l}</button>)}</div>
+      {!liste.length && <Vide>Aucune non-conformité dans cette liste.</Vide>}
+      {liste.map((n) => {
+        const retard = n.statut !== 'clôturée' && n.echeance && n.echeance < aujourdhui();
+        return (
+          <section className="panneau pm-nc" key={n.id}>
+            <button type="button" className="pm-nc-tete" onClick={() => setOuvert(ouvert === n.id ? null : n.id)} aria-expanded={ouvert === n.id}>
+              <b>{n.num}</b><span>{n.description || 'Nouvelle non-conformité'}</span>
+              <Etat k={n.statut === 'clôturée' ? 'ok' : retard ? 'ko' : 'att'}>{retard ? 'En retard' : n.statut}</Etat>
+            </button>
+            {ouvert === n.id && (
+              <div className="pm-nc-corps">
+                <div className="trois">
+                  <Champ label="Date" type="date" value={n.date} onChange={(v) => set(n.id, { date: v })} />
+                  <Sel label="Origine" value={n.source} onChange={(v) => set(n.id, { source: v })} options={['Constat interne', 'Registre CCP', 'Audit interne', 'Réclamation client', 'Réception fournisseur', 'Inspection officielle'].map((o) => [o, o])} />
+                  <Sel label="Gravité" value={n.gravite} onChange={(v) => set(n.id, { gravite: v })} options={[['mineure', 'Mineure'], ['majeure', 'Majeure'], ['critique', 'Critique (danger sanitaire)']]} />
+                </div>
+                <Champ label="Description de l’écart" multi rows={2} value={n.description} onChange={(v) => set(n.id, { description: v })} />
+                <div className="deux">
+                  <Champ label="Produit ou lot concerné" value={n.lot} onChange={(v) => set(n.id, { lot: v })} />
+                  <Champ label="Correction immédiate" value={n.correction} onChange={(v) => set(n.id, { correction: v })} />
+                </div>
+                <div className="pm-pq">
+                  <label>Cause racine : 5 Pourquoi</label>
+                  {n.pq.map((q, i) => <div key={i} className="pm-pq-l"><span>Pourquoi {i + 1}</span><input value={q} onChange={(ev) => set(n.id, { pq: n.pq.map((y, j) => (j === i ? ev.target.value : y)) })} /></div>)}
+                </div>
+                <Champ label="Action corrective (supprime la cause)" multi rows={2} value={n.action} onChange={(v) => set(n.id, { action: v })} />
+                <div className="trois">
+                  <Champ label="Responsable" value={n.resp} onChange={(v) => set(n.id, { resp: v })} />
+                  <Champ label="Échéance" type="date" value={n.echeance} onChange={(v) => set(n.id, { echeance: v })} />
+                  <Sel label="Statut" value={n.statut} onChange={(v) => set(n.id, { statut: v, cloture: v === 'clôturée' ? aujourdhui() : '' })} options={[['ouverte', 'Ouverte'], ['en cours', 'En cours'], ['clôturée', 'Clôturée']]} />
+                </div>
+                <Champ label="Vérification de l’efficacité" value={n.efficacite} onChange={(v) => set(n.id, { efficacite: v })} placeholder="Ex. : 10 lots suivants conformes" />
+                <div className="pm-ligne">
+                  <button type="button" className="btn discret petit" onClick={() => { if (window.confirm('Supprimer cette fiche ?')) maj((x) => ({ nc: x.nc.filter((y) => y.id !== n.id) })); }}>Supprimer</button>
+                  <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Fiche de non-conformité', n.num, <DocNc s={{ ...s, nc: [n] }} detail />, n.num)}>Fiche PDF</button>
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/* ---------- Traçabilité ---------- */
+function Traca({ ctx }) {
+  const { s, maj, pdf, occupe, toast, act } = ctx;
+  const j = aujourdhui().replace(/-/g, '').slice(2);
+  const [m, setM] = useState({ matiere: '', fournisseur: '', lotF: '', qte: '', dlc: '' });
+  const [p, setP] = useState({ produit: act.produit, qte: '', mps: [], clients: '' });
+  const [rappel, setRappel] = useState('');
+  const lotsMp = s.mp.slice().reverse();
+  const ajouterMp = () => { maj((x) => ({ mp: [...x.mp, { id: uid(), date: aujourdhui(), ...m, lot: `MP-${j}-${x.mp.filter((y) => y.date === aujourdhui()).length + 1}` }] })); setM({ matiere: '', fournisseur: '', lotF: '', qte: '', dlc: '' }); toast('Réception enregistrée.'); };
+  const ajouterProd = () => { maj((x) => ({ prod: [...x.prod, { id: uid(), date: aujourdhui(), ...p, lot: `${(p.produit || 'P')[0].toUpperCase()}-${j}-${x.prod.filter((y) => y.date === aujourdhui()).length + 1}` }] })); setP({ ...p, qte: '', mps: [], clients: '' }); toast('Production enregistrée.'); };
+  const touches = rappel ? s.prod.filter((x) => x.mps.includes(rappel)) : [];
+  const mpR = s.mp.find((x) => x.id === rappel);
+  return (
+    <>
+      <Tete titre="Traçabilité" texte="De la matière première au client : en cas de problème, retrouvez en une seconde les lots et les clients concernés." />
+      <div className="pm-deux">
+        <section className="panneau">
+          <h2>Réception d’une matière</h2>
+          <Champ label="Matière" value={m.matiere} onChange={(v) => setM({ ...m, matiere: v })} />
+          <Sel label="Fournisseur" value={m.fournisseur} onChange={(v) => setM({ ...m, fournisseur: v })} options={[['', 'Choisir'], ...s.fournisseurs.map((f) => [f.nom, f.nom]), ['Autre', 'Autre (non évalué)']]} />
+          <div className="trois">
+            <Champ label="Lot fournisseur" value={m.lotF} onChange={(v) => setM({ ...m, lotF: v })} />
+            <Champ label="Quantité" value={m.qte} onChange={(v) => setM({ ...m, qte: v })} />
+            <Champ label="Date limite" type="date" value={m.dlc} onChange={(v) => setM({ ...m, dlc: v })} />
+          </div>
+          <button type="button" className="btn principal" disabled={!m.matiere} onClick={ajouterMp}>Enregistrer la réception</button>
+        </section>
+        <section className="panneau">
+          <h2>Production d’un lot</h2>
+          <div className="deux">
+            <Champ label="Produit" value={p.produit} onChange={(v) => setP({ ...p, produit: v })} />
+            <Champ label="Quantité" value={p.qte} onChange={(v) => setP({ ...p, qte: v })} />
+          </div>
+          <div className="champ"><label>Matières utilisées</label>
+            <div className="pm-coches">{lotsMp.slice(0, 12).map((x) => <label key={x.id}><input type="checkbox" checked={p.mps.includes(x.id)} onChange={(ev) => setP({ ...p, mps: ev.target.checked ? [...p.mps, x.id] : p.mps.filter((y) => y !== x.id) })} />{x.matiere} <small>{x.lot}</small></label>)}</div>
+          </div>
+          <Champ label="Clients livrés" value={p.clients} onChange={(v) => setP({ ...p, clients: v })} placeholder="Séparés par ;" />
+          <button type="button" className="btn principal" disabled={!p.produit} onClick={ajouterProd}>Enregistrer le lot</button>
+        </section>
+      </div>
+      <section className="panneau pm-rappel">
+        <h2>Simulation de retrait ou de rappel</h2>
+        <Sel label="Matière première suspecte" value={rappel} onChange={setRappel} options={[['', 'Choisir un lot de matière'], ...lotsMp.map((x) => [x.id, `${x.lot} · ${x.matiere} (${x.fournisseur || '?'})`])]} />
+        {rappel && (
+          <>
+            <p><b>{touches.length}</b> lot(s) de produit fini à bloquer, <b>{new Set(touches.flatMap((x) => x.clients.split(';').map((c) => c.trim()).filter(Boolean))).size}</b> client(s) à prévenir.</p>
+            <TableSimple tete={['Lot', 'Produit', 'Date', 'Quantité', 'Clients']} lignes={touches.map((x) => [<b key="l">{x.lot}</b>, x.produit, dateFr(x.date), x.qte, x.clients])} />
+            <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Rapport de retrait / rappel', 'rappel', <DocRappel mp={mpR} touches={touches} />, `${mpR.lot} · ${mpR.matiere}`)}>Rapport de rappel PDF</button>
+          </>
+        )}
+      </section>
+      <section className="panneau"><div className="pm-ligne"><h2 style={{ margin: 0 }}>Registre de traçabilité</h2><button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Registre de traçabilité', 'tracabilite', <DocTraca s={s} />, 'Réceptions et productions')}>PDF</button></div>
+        <h3>Réceptions</h3>
+        <TableSimple tete={['Date', 'Lot interne', 'Matière', 'Fournisseur', 'Lot fournisseur', 'Qté', 'Date limite', '']} lignes={lotsMp.map((x) => [dateFr(x.date), <b key="l">{x.lot}</b>, x.matiere, x.fournisseur, x.lotF, x.qte, dateFr(x.dlc), <Suppr key="s" onClick={() => maj((y) => ({ mp: y.mp.filter((z) => z.id !== x.id) }))} />])} />
+        <h3>Productions</h3>
+        <TableSimple tete={['Date', 'Lot', 'Produit', 'Qté', 'Matières', 'Clients', '']} lignes={s.prod.slice().reverse().map((x) => [dateFr(x.date), <b key="l">{x.lot}</b>, x.produit, x.qte, x.mps.map((id) => s.mp.find((y) => y.id === id)?.lot).filter(Boolean).join(', '), x.clients, <Suppr key="s" onClick={() => maj((y) => ({ prod: y.prod.filter((z) => z.id !== x.id) }))} />])} />
+      </section>
+    </>
+  );
+}
+
+/* ---------- Fournisseurs ---------- */
+const CRITERES = [['q', 'Qualité des produits', 2], ['d', 'Respect des délais', 1], ['h', 'Hygiène du transport et du site', 2], ['doc', 'Documents (factures, lots, analyses)', 1]];
+function Fournisseurs({ ctx }) {
+  const { s, maj, pdf, occupe } = ctx;
+  const [n, setN] = useState({ nom: '', produit: '', contact: '' });
+  const set = (id, patch) => maj((x) => ({ fournisseurs: x.fournisseurs.map((f) => (f.id === id ? { ...f, ...patch, date: aujourdhui() } : f)) }));
+  return (
+    <>
+      <Tete titre="Fournisseurs" texte="Note de 1 à 5 sur quatre critères, la qualité et l’hygiène comptent double. 70 % et plus : agréé ; de 50 à 69 % : sous surveillance ; moins de 50 % : à remplacer.">
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Liste des fournisseurs agréés', 'fournisseurs', <DocFournisseurs s={s} />, `${s.fournisseurs.length} fournisseurs`)}>PDF</button>
+      </Tete>
+      <section className="panneau">
+        <div className="pm-saisie">
+          <Champ label="Fournisseur" value={n.nom} onChange={(v) => setN({ ...n, nom: v })} />
+          <Champ label="Produit fourni" value={n.produit} onChange={(v) => setN({ ...n, produit: v })} />
+          <Champ label="Contact" value={n.contact} onChange={(v) => setN({ ...n, contact: v })} />
+          <button type="button" className="btn principal" disabled={!n.nom} onClick={() => { maj((x) => ({ fournisseurs: [...x.fournisseurs, { id: uid(), ...n, notes: { q: 3, d: 3, h: 3, doc: 3 }, date: aujourdhui() }] })); setN({ nom: '', produit: '', contact: '' }); }}>Ajouter</button>
+        </div>
+      </section>
+      <div className="pm-cartes">
+        {s.fournisseurs.map((f) => {
+          const sc = scoreFournisseur(f); const [st, k] = statutFournisseur(sc);
+          return (
+            <section className="panneau" key={f.id}>
+              <div className="pm-ligne"><div><h2 style={{ margin: 0 }}>{f.nom}</h2><small>{f.produit}{f.contact ? ` · ${f.contact}` : ''}</small></div><div className="pm-score"><b>{sc} %</b><Etat k={k}>{st}</Etat></div></div>
+              {CRITERES.map(([c, l]) => (
+                <div className="pm-note" key={c}><span>{l}</span>
+                  <div>{[1, 2, 3, 4, 5].map((v) => <button key={v} type="button" aria-label={`${l} : ${v}`} className={f.notes[c] >= v ? 'on' : ''} onClick={() => set(f.id, { notes: { ...f.notes, [c]: v } })}>{v}</button>)}</div>
+                </div>
+              ))}
+              <div className="pm-ligne"><small>Évalué le {dateFr(f.date)}</small><button type="button" className="btn discret petit" onClick={() => { if (window.confirm('Retirer ce fournisseur ?')) maj((x) => ({ fournisseurs: x.fournisseurs.filter((y) => y.id !== f.id) })); }}>Retirer</button></div>
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Personnel ---------- */
+function Personnel({ ctx }) {
+  const { s, maj, pdf, occupe } = ctx;
+  const [n, setN] = useState({ nom: '', poste: '', visite: '', formation: '' });
+  const set = (id, patch) => maj((x) => ({ personnel: x.personnel.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
+  const etat = (iso, delai) => (!iso ? ['ko', 'Jamais'] : jours(iso) > delai ? ['ko', `Expirée depuis ${jours(iso) - delai} j`] : jours(iso) > delai - 30 ? ['att', `Expire dans ${delai - jours(iso)} j`] : ['ok', `Jusqu’au ${dateFr(ajoute(iso, delai))}`]);
+  return (
+    <>
+      <Tete titre="Personnel" texte={`Visite médicale valable ${s.delais.visite} jours, rappel de formation hygiène tous les ${s.delais.formation} jours (modifiable dans Entreprise).`}>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Registre du personnel', 'personnel', <DocPersonnel s={s} etat={etat} />, `${s.personnel.length} personnes`)}>PDF</button>
+      </Tete>
+      <section className="panneau">
+        <div className="pm-saisie">
+          <Champ label="Nom" value={n.nom} onChange={(v) => setN({ ...n, nom: v })} />
+          <Champ label="Poste" value={n.poste} onChange={(v) => setN({ ...n, poste: v })} />
+          <Champ label="Dernière visite médicale" type="date" value={n.visite} onChange={(v) => setN({ ...n, visite: v })} />
+          <Champ label="Dernière formation hygiène" type="date" value={n.formation} onChange={(v) => setN({ ...n, formation: v })} />
+          <button type="button" className="btn principal" disabled={!n.nom} onClick={() => { maj((x) => ({ personnel: [...x.personnel, { id: uid(), ...n }] })); setN({ nom: '', poste: '', visite: '', formation: '' }); }}>Ajouter</button>
+        </div>
+      </section>
+      <section className="panneau">
+        <TableSimple tete={['Nom', 'Poste', 'Visite médicale', 'Formation hygiène', '']} lignes={s.personnel.map((p) => {
+          const [kv, tv] = etat(p.visite, s.delais.visite); const [kf, tf] = etat(p.formation, s.delais.formation);
+          return [<b key="n">{p.nom}</b>, p.poste,
+            <div key="v" className="pm-date"><input type="date" value={p.visite} onChange={(ev) => set(p.id, { visite: ev.target.value })} /><Etat k={kv}>{tv}</Etat></div>,
+            <div key="f" className="pm-date"><input type="date" value={p.formation} onChange={(ev) => set(p.id, { formation: ev.target.value })} /><Etat k={kf}>{tf}</Etat></div>,
+            <Suppr key="s" onClick={() => maj((x) => ({ personnel: x.personnel.filter((y) => y.id !== p.id) }))} />];
+        })} />
+      </section>
+    </>
+  );
+}
+
+/* ---------- Indicateurs ---------- */
+function calculer(s) {
+  const r30 = s.registres.filter((r) => jours(r.date) <= 30);
+  const closes = s.nc.filter((n) => n.statut === 'clôturée' && n.cloture);
+  const delai = closes.length ? Math.round(closes.reduce((t, n) => t + Math.max(0, (new Date(n.cloture) - new Date(n.date)) / 86400000), 0) / closes.length) : null;
+  const persoOk = s.personnel.filter((p) => jours(p.visite) <= s.delais.visite && p.formation && jours(p.formation) <= s.delais.formation).length;
+  return [
+    ['Bonnes pratiques en place (diagnostic)', scoreDiag(s.diag), '%', '≥ 80 %'],
+    ['Relevés conformes sur 30 jours', r30.length ? pct(r30.filter((r) => r.conforme).length, r30.length) : 0, '%', '100 %'],
+    ['Nombre de relevés sur 30 jours', r30.length, '', 'Chaque lot'],
+    ['Non-conformités ouvertes', s.nc.filter((n) => n.statut !== 'clôturée').length, '', 'En baisse'],
+    ['Actions en retard', s.nc.filter((n) => n.statut !== 'clôturée' && n.echeance < aujourdhui()).length, '', '0'],
+    ['Délai moyen de clôture', delai ?? '—', delai === null ? '' : ' j', '≤ 30 j'],
+    ['Fournisseurs agréés', pct(s.fournisseurs.filter((f) => scoreFournisseur(f) >= 70).length, s.fournisseurs.length), '%', '100 %'],
+    ['Personnel à jour (visite et formation)', pct(persoOk, s.personnel.length), '%', '100 %'],
+    ['Lots tracés sur 30 jours', s.prod.filter((p) => jours(p.date) <= 30).length, '', 'Tous'],
+  ];
+}
+function Indicateurs({ ctx }) {
+  const { s, pdf, occupe } = ctx;
+  const ind = calculer(s);
+  return (
+    <>
+      <Tete titre="Indicateurs" texte="Calculés tout seuls à partir des registres, des non-conformités, des fournisseurs et du personnel. À présenter à la revue de direction.">
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Tableau des indicateurs', 'indicateurs', <TableSimple tete={['Indicateur', 'Valeur', 'Objectif']} lignes={ind.map(([n, v, u, o]) => [n, `${v}${u}`, o])} />, `Au ${dateFr(aujourdhui())}`)}>PDF</button>
+      </Tete>
+      <div className="pm-chiffres pm-ind">{ind.map(([n, v, u, o]) => <div key={n}><b>{v}{u}</b><span>{n}</span><small>Objectif : {o}</small></div>)}</div>
+      <section className="panneau"><h2>Évolution des audits internes</h2>
+        {s.audits.length ? <Barres lignes={[...s.audits].sort((a, b) => a.date.localeCompare(b.date)).map((a) => [dateFr(a.date), a.score])} /> : <Vide>Aucun audit enregistré.</Vide>}
+      </section>
+    </>
+  );
+}
+
+/* ---------- Documents PDF ---------- */
+function DocHaccp({ s, etapes, act }) {
+  return (
+    <>
+      <h2>Description</h2>
+      <div className="doc-encadre">{`Activité : ${act.nom}\nProduits : ${s.profil.produits || act.produit}\nÉquipe HACCP : ${s.profil.responsable || '…'} et ${s.profil.effectif || '…'} employé(s)\nEau : ${{ reseau: 'réseau public', forage: 'forage', puits: 'puits' }[s.profil.eau]} · Froid : ${s.profil.froid ? 'oui' : 'non'}\nValidation : ${s.valide ? `le ${dateFr(s.valide.date)} par ${s.valide.par}` : 'à faire'}`}</div>
+      <h2>Diagramme de fabrication</h2>
+      <div className="pm-doc-flux">{etapes.map((x) => <span key={x.i} className={x.t}>{x.i + 1}. {x.e}{x.t !== 'prp' ? ` (${STATUTS[x.t]})` : ''}</span>)}</div>
+      <h2>Analyse des dangers</h2><TableAnalyse etapes={etapes} />
+      <h2>Plan de maîtrise des CCP et PRPo</h2><TablePlan etapes={etapes} />
+      <p className="pm-petit">B biologique, C chimique, P physique, A allergène. Méthode : Codex CXC 1-1969, chapitre 2 (HACCP) ; ISO 22000:2018 § 8.5.</p>
+    </>
+  );
+}
+function DocAudit({ s, auditeur }) {
+  return (
+    <>
+      <div className="doc-encadre">{`Auditeur : ${auditeur || '…'}\nScore global : ${scoreDiag(s.diag)} %`}</div>
+      {CHAPITRES.map((c) => (
+        <div key={c.k}><h2>{c.nom}</h2>
+          <table className="pm-table"><thead><tr><th>Exigence ({c.ref})</th><th>Réponse</th></tr></thead>
+            <tbody>{c.items.map((t, i) => <tr key={t}><td>{t}</td><td>{{ oui: 'Oui', partiel: 'Partiel', non: 'Non', na: 'N/A' }[s.diag[`${c.k}${i}`]] || '—'}</td></tr>)}</tbody></table>
+        </div>
+      ))}
+    </>
+  );
+}
+const DocRegistre = ({ e, lignes }) => (
+  <>
+    <div className="doc-encadre">{`Limite : ${e.p.lim}\nRéférence : ${e.p.ref}\nSurveillance : ${e.p.surv}\nEn cas d’écart : ${e.p.corr}`}</div>
+    <h2>Relevés</h2>
+    <table className="pm-table"><thead><tr><th>Date</th><th>Heure</th><th>Lot</th><th>Mesure</th><th>Résultat</th><th>Commentaire</th><th>Visa</th></tr></thead>
+      <tbody>{lignes.map((r) => <tr key={r.id}><td>{dateFr(r.date)}</td><td>{r.heure}</td><td>{r.lot}</td><td>{r.valeur}</td><td>{r.conforme ? 'Conforme' : 'Écart'}</td><td>{r.commentaire}</td><td>{r.visa}</td></tr>)}
+        {Array.from({ length: 8 }, (_, i) => <tr key={`v${i}`}><td>&nbsp;</td><td /><td /><td /><td /><td /><td /></tr>)}</tbody></table>
+  </>
+);
+function DocNc({ s, detail }) {
+  if (detail) {
+    const n = s.nc[0];
+    return (
+      <>
+        <div className="doc-encadre">{`${n.num} · ${dateFr(n.date)} · ${n.source} · gravité ${n.gravite}\nLot : ${n.lot || '—'}\n\n${n.description}`}</div>
+        <h2>Correction immédiate</h2><div className="doc-encadre">{n.correction || '—'}</div>
+        <h2>Cause racine (5 Pourquoi)</h2><ol>{n.pq.filter(Boolean).map((q) => <li key={q}>{q}</li>)}</ol>
+        <h2>Action corrective</h2><div className="doc-encadre">{`${n.action || '—'}\nResponsable : ${n.resp || '—'} · Échéance : ${dateFr(n.echeance)} · Statut : ${n.statut}`}</div>
+        <h2>Efficacité</h2><div className="doc-encadre">{n.efficacite || 'À vérifier'}</div>
+      </>
+    );
+  }
+  return <table className="pm-table"><thead><tr><th>N°</th><th>Date</th><th>Écart</th><th>Action</th><th>Resp.</th><th>Échéance</th><th>Statut</th></tr></thead>
+    <tbody>{s.nc.map((n) => <tr key={n.id}><td>{n.num}</td><td>{dateFr(n.date)}</td><td>{n.description}</td><td>{n.action}</td><td>{n.resp}</td><td>{dateFr(n.echeance)}</td><td>{n.statut}</td></tr>)}</tbody></table>;
+}
+const DocRappel = ({ mp, touches }) => (
+  <>
+    <div className="doc-encadre">{`Matière suspecte : ${mp.matiere}\nLot interne : ${mp.lot} · Lot fournisseur : ${mp.lotF || '—'} · Fournisseur : ${mp.fournisseur || '—'}\nReçue le ${dateFr(mp.date)}`}</div>
+    <h2>Lots à bloquer et clients à prévenir</h2>
+    <table className="pm-table"><thead><tr><th>Lot</th><th>Produit</th><th>Date</th><th>Quantité</th><th>Clients</th><th>Prévenu le</th></tr></thead>
+      <tbody>{touches.map((x) => <tr key={x.id}><td>{x.lot}</td><td>{x.produit}</td><td>{dateFr(x.date)}</td><td>{x.qte}</td><td>{x.clients}</td><td /></tr>)}</tbody></table>
+    <h2>Décision</h2><div className="doc-encadre">{'Retrait / rappel / pas d’action (rayer la mention inutile)\nAutorités informées le : ……………\nSignature du responsable :'}</div>
+  </>
+);
+const DocTraca = ({ s }) => (
+  <>
+    <h2>Réceptions</h2>
+    <table className="pm-table"><thead><tr><th>Date</th><th>Lot</th><th>Matière</th><th>Fournisseur</th><th>Lot fourn.</th><th>Qté</th><th>Date limite</th></tr></thead>
+      <tbody>{s.mp.map((x) => <tr key={x.id}><td>{dateFr(x.date)}</td><td>{x.lot}</td><td>{x.matiere}</td><td>{x.fournisseur}</td><td>{x.lotF}</td><td>{x.qte}</td><td>{dateFr(x.dlc)}</td></tr>)}</tbody></table>
+    <h2>Productions</h2>
+    <table className="pm-table"><thead><tr><th>Date</th><th>Lot</th><th>Produit</th><th>Qté</th><th>Matières</th><th>Clients</th></tr></thead>
+      <tbody>{s.prod.map((x) => <tr key={x.id}><td>{dateFr(x.date)}</td><td>{x.lot}</td><td>{x.produit}</td><td>{x.qte}</td><td>{x.mps.map((id) => s.mp.find((y) => y.id === id)?.lot).filter(Boolean).join(', ')}</td><td>{x.clients}</td></tr>)}</tbody></table>
+  </>
+);
+const DocFournisseurs = ({ s }) => (
+  <table className="pm-table"><thead><tr><th>Fournisseur</th><th>Produit</th><th>Contact</th><th>Score</th><th>Statut</th><th>Évalué le</th></tr></thead>
+    <tbody>{s.fournisseurs.map((f) => { const sc = scoreFournisseur(f); return <tr key={f.id}><td>{f.nom}</td><td>{f.produit}</td><td>{f.contact}</td><td>{sc} %</td><td>{statutFournisseur(sc)[0]}</td><td>{dateFr(f.date)}</td></tr>; })}</tbody></table>
+);
+const DocPersonnel = ({ s, etat }) => (
+  <table className="pm-table"><thead><tr><th>Nom</th><th>Poste</th><th>Visite médicale</th><th>État</th><th>Formation hygiène</th><th>État</th></tr></thead>
+    <tbody>{s.personnel.map((p) => <tr key={p.id}><td>{p.nom}</td><td>{p.poste}</td><td>{dateFr(p.visite)}</td><td>{etat(p.visite, s.delais.visite)[1]}</td><td>{dateFr(p.formation)}</td><td>{etat(p.formation, s.delais.formation)[1]}</td></tr>)}</tbody></table>
+);
+function DossierComplet({ ctx }) {
+  const { s, etapes, act } = ctx;
+  return (
+    <>
+      <h2>Sommaire</h2>
+      <ol><li>Plan HACCP</li><li>Politique et procédures</li><li>Plan de nettoyage</li><li>Fournisseurs</li><li>Personnel</li><li>Indicateurs</li></ol>
+      <DocHaccp s={s} etapes={etapes} act={act} />
+      {PROCEDURES.map((pr) => <div key={pr.id}><h2>{pr.ref} · {pr.nom}</h2><Procedure pr={pr} s={s} act={act} /></div>)}
+      <h2>Plan de nettoyage</h2><TableNettoyage s={s} />
+      <h2>Fournisseurs</h2><DocFournisseurs s={s} />
+      <h2>Indicateurs</h2>
+      <table className="pm-table"><thead><tr><th>Indicateur</th><th>Valeur</th><th>Objectif</th></tr></thead><tbody>{calculer(s).map(([n, v, u, o]) => <tr key={n}><td>{n}</td><td>{v}{u}</td><td>{o}</td></tr>)}</tbody></table>
+    </>
+  );
+}

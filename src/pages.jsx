@@ -15,6 +15,7 @@ export function Cadre() {
           <Link to="/" className="marque"><img src="/q-entete.png" alt="QualiBox" /><b>Quali<span>Box</span></b></Link>
           <nav>
             <NavLink to="/#outils" className="lien-entete" onClick={() => setTimeout(() => document.getElementById('outils')?.scrollIntoView({ behavior: 'smooth' }), 50)}>Outils</NavLink>
+            <NavLink to="/pme" className="lien-entete">PME</NavLink>
             <NavLink to="/mon-entreprise" className="lien-entete plein">Mon entreprise</NavLink>
           </nav>
         </div>
@@ -100,7 +101,7 @@ export function Accueil() {
             <div className="hero-ctas">
               <a href="#outils" className="btn principal">Choisir un outil</a>
               <Link to="/mon-entreprise" className="btn secondaire">Ajouter mon logo</Link>
-              <a href="/pme/" className="btn secondaire">QualiBox PME : dossier HACCP</a>
+              <Link to="/pme" className="btn secondaire">QualiBox PME</Link>
             </div>
             <div className="hero-chiffres">
               <div><b>{OUTILS.length}</b><span>outils prêts</span></div>
