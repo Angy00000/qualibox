@@ -5,7 +5,7 @@ import { Doc } from '../components/Doc.jsx';
 import { aujourdhui, creerPdf, dateFr, ecrireBrouillon, ecrireEntreprise, lireBrouillon, lireEntreprise, telecharger } from '../lib.js';
 import { CATEGORIES, outil as trouverOutil } from '../tools/index.js';
 import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
-import { Admin, BarreCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
+import { Accueil, Admin, EntrepriseActive, MonCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
 import './pme.css';
 
 /* ---------- Données et outils ---------- */
@@ -107,6 +107,15 @@ const MODULES = [
   ['fournisseurs', 'Fournisseurs'], ['personnel', 'Personnel'], ['indicateurs', 'Indicateurs'], ['outils', 'Tous les outils'],
 ];
 
+const NOMS = Object.fromEntries(MODULES);
+const GROUPES = [
+  ['Piloter', ['', 'indicateurs']],
+  ['Mettre en place', ['profil', 'diagnostic', 'haccp', 'documents']],
+  ['Au quotidien', ['registres', 'nc', 'tracabilite']],
+  ['Ressources', ['fournisseurs', 'personnel']],
+  ['Aller plus loin', ['outils']],
+];
+
 /* Outils QualiBox proposés dans chaque module. */
 const LIES = {
   '': ['diagnostic-pme', 'plan-action', 'revue-direction'],
@@ -190,6 +199,7 @@ export function Pme() {
   const [s, setS] = useState(charger);
   const [job, setJob] = useState(null);
   const [toast, setToast] = useState('');
+  const [menu, setMenu] = useState(false);
   const capture = useRef(null);
   const aller = useNavigate();
   const ent = useMemo(() => { const e = lireEntreprise(); return { ...e, nom: s.profil.nom || e.nom }; }, [s.profil.nom]);
@@ -215,6 +225,8 @@ export function Pme() {
   if (module !== 'admin' && !MODULES.some(([k]) => k === module)) return <Navigate to="/pme" replace />;
   const maj = (patch) => setS((x) => ({ ...x, ...(typeof patch === 'function' ? patch(x) : patch) }));
   const pdf = (titre, fichier, contenu, sujet) => { if (!job) setJob({ titre, fichier, contenu, sujet }); };
+  const pret = !ligne.session || !!ligne.actif;
+  const titreModule = module === 'admin' ? 'Console admin' : NOMS[module] || 'Tableau de bord';
   const ouvrir = (id, nc) => {
     const o = trouverOutil(id);
     if (!o) return;
@@ -229,28 +241,38 @@ export function Pme() {
   const Vue = { admin: () => null, outils: ToutOutils, '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
 
   return (
-    <main className="pm">
-      <div className="pm-haut">
-        <div className="fil"><Link to="/">QualiBox</Link> › PME</div>
-        <div className="pm-titre">
-          <div>
-            <h1>QualiBox PME</h1>
-            <p>{s.profil.nom || 'Votre entreprise'} · {ctx.act.nom}</p>
-          </div>
-          <button type="button" className="btn principal" disabled={!!job} onClick={() => pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{job ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+    <main className="pm-app">
+      <aside className={`pm-side${menu ? ' ouvert' : ''}`}>
+        <div className="pm-side-haut">
+          <Link to="/pme" className="pm-marque" onClick={() => setMenu(false)}>QualiBox <b>PME</b></Link>
+          <EntrepriseActive ligne={ligne} s={s} VIDE={VIDE} act={ctx.act} />
+          <button type="button" className="pm-burger" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? 'Fermer' : `Menu · ${titreModule}`}</button>
         </div>
-        <BarreCompte ligne={ligne} s={s} VIDE={VIDE} />
-        {s.exemple && (
+        <nav className="pm-menu" aria-label="Modules" onClick={(e) => { if (e.target.closest('a')) setMenu(false); }}>
+          {GROUPES.map(([g, ks]) => (
+            <div key={g} className="pm-groupe">
+              <span>{g}</span>
+              {ks.map((k) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{NOMS[k]}</NavLink>)}
+            </div>
+          ))}
+          {ligne.session?.compte?.admin && <div className="pm-groupe"><span>Administration</span><NavLink to="/pme/admin" className={({ isActive }) => (isActive ? 'on' : '')}>Console admin</NavLink></div>}
+        </nav>
+        <div className="pm-side-bas">
+          <button type="button" className="btn principal petit" disabled={!!job || !pret} onClick={() => pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{job ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+          <MonCompte ligne={ligne} s={s} />
+        </div>
+      </aside>
+      <div className="pm-main">
+        {s.exemple && !ligne.session && module !== 'admin' && (
           <div className="pm-bandeau">
-            <span>Vous regardez un exemple (Jus Kër Yaay). Remplacez-le par votre entreprise quand vous êtes prêt.</span>
+            <span>Ceci est un <b>exemple</b> (Jus Kër Yaay) pour découvrir l’outil.</span>
             <button type="button" className="btn secondaire petit" onClick={() => { if (window.confirm('Effacer l’exemple et commencer avec votre entreprise ?')) setS(VIDE()); }}>Commencer avec mon entreprise</button>
           </div>
         )}
-        <nav className="pm-nav" aria-label="Modules">
-          {MODULES.map(([k, n]) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{n}</NavLink>)}
-        </nav>
+        {module === 'admin' ? <Admin ligne={ligne} secteurs={Object.fromEntries(Object.entries(ACTIVITES).map(([k, a]) => [k, a.court]))} />
+          : !pret ? <Accueil ligne={ligne} s={s} VIDE={VIDE} />
+          : <><Vue ctx={ctx} />{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</>}
       </div>
-      <div className="pm-corps">{module === 'admin' ? <Admin ligne={ligne} secteurs={Object.fromEntries(Object.entries(ACTIVITES).map(([k, a]) => [k, a.court]))} /> : <Vue ctx={ctx} />}{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</div>
       <div className="hors-ecran" aria-hidden="true">
         {job && <div ref={capture}><Doc outil={{ nom: job.titre }} entreprise={ent} meta={{ titre: job.sujet || s.profil.nom, date: aujourdhui(), redacteur: s.profil.responsable, reference: 'QB-PME' }}>{job.contenu}</Doc></div>}
       </div>
@@ -296,8 +318,10 @@ function Bord({ ctx }) {
     ['Faire un audit interne', s.audits.length > 0, 'diagnostic'],
   ];
   const fait = route.filter((r) => r[1]).length;
+  const suite = route.find((r) => !r[1]);
   return (
     <>
+      <Tete titre={`Tableau de bord · ${s.profil.nom || 'Votre entreprise'}`} texte={suite ? <>Prochaine étape : <Link to={`/pme/${suite[2]}`}>{suite[0]}</Link>.</> : 'Toutes les étapes de la démarche sont en place.'} />
       <div className="pm-chiffres">
         <div className="cle"><b>{sc} %</b><span>Bonnes pratiques en place</span></div>
         <div><b>{rec.length ? pct(rec.filter((r) => r.conforme).length, rec.length) : '—'}{rec.length ? ' %' : ''}</b><span>Relevés conformes, 30 jours ({rec.length})</span></div>

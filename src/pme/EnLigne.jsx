@@ -111,36 +111,71 @@ export function useEnLigne(s, remplacer, toast) {
   return { session, espaces, actif, etat, api: (a, o) => api(a, { jeton: session?.jeton, ...o }), connecte, creer, ouvrir, deconnecter, rafraichir, echec };
 }
 
-/* Barre de compte et fenêtres de connexion / partage. */
-export function BarreCompte({ ligne, s, VIDE }) {
+/* Haut du menu : l'entreprise affichée et le changement d'entreprise. */
+export function EntrepriseActive({ ligne, s, VIDE, act }) {
   const { session, espaces, actif, etat } = ligne;
+  const [partage, setPartage] = useState(false);
+  if (!session) return <div className="pm-ent"><b>{s.profil.nom || 'Votre entreprise'}</b><small>{act.court} · enregistré sur cet appareil</small></div>;
+  return (
+    <div className="pm-ent">
+      <label htmlFor="pm-choix">Entreprise</label>
+      <select id="pm-choix" value={actif?.id || ''} onChange={(e) => (e.target.value === '+' ? ligne.creer({ ...VIDE(), profil: { ...VIDE().profil, nom: 'Nouvelle entreprise' } }) : e.target.value && ligne.ouvrir(e.target.value))}>
+        {!actif && <option value="">Choisir…</option>}
+        {espaces.map((e) => <option key={e.id} value={e.id}>{e.nom}{e.role === 'client' ? ' (client)' : ''}</option>)}
+        <option value="+">+ Nouvelle entreprise</option>
+      </select>
+      {actif && <small>{act.court}{etat ? ` · ${etat}` : ''}</small>}
+      {actif?.role === 'qualiticien' && <button type="button" className="lien" onClick={() => setPartage(!partage)}>Partager cette entreprise</button>}
+      {partage && actif && <Partage ligne={ligne} fermer={() => setPartage(false)} />}
+    </div>
+  );
+}
+
+/* Bas du menu : connexion ou compte. */
+export function MonCompte({ ligne, s }) {
+  const { session } = ligne;
   const [vue, setVue] = useState(null);
   if (!session) {
     return (
-      <div className="pm-compte">
-        <span>Mode local : les données restent sur cet appareil.</span>
-        <button type="button" className="btn principal petit" onClick={() => setVue(vue ? null : 'connexion')}>Se connecter ou créer un compte</button>
+      <div className="pm-moi">
+        <small>Créez un compte pour retrouver vos entreprises sur tous vos appareils et suivre vos clients.</small>
+        <button type="button" className="btn secondaire petit" onClick={() => setVue(vue ? null : 'connexion')}>Se connecter ou créer un compte</button>
         {vue && <Connexion ligne={ligne} s={s} fermer={() => setVue(null)} />}
       </div>
     );
   }
   return (
-    <div className="pm-compte">
-      <span className="pm-qui">{session.compte.nom || session.compte.email}</span>
-      <select aria-label="Entreprise" value={actif?.id || ''} onChange={(e) => (e.target.value === '+' ? ligne.creer({ ...VIDE(), profil: { ...VIDE().profil, nom: 'Nouvelle entreprise' } }) : e.target.value && ligne.ouvrir(e.target.value))}>
-        {!actif && <option value="">Choisir une entreprise</option>}
-        {espaces.map((e) => <option key={e.id} value={e.id}>{e.nom}{e.role === 'client' ? ' (client)' : ''}</option>)}
-        <option value="+">+ Nouvelle entreprise</option>
-      </select>
-      {!actif && !s.exemple && <button type="button" className="btn secondaire petit" onClick={() => ligne.creer(s)}>Mettre cette entreprise en ligne</button>}
-      {actif?.role === 'qualiticien' && <button type="button" className="btn secondaire petit" onClick={() => setVue(vue === 'partage' ? null : 'partage')}>Partager</button>}
-      {session.compte.admin && <Link to="/pme/admin" className="btn secondaire petit">Console admin</Link>}
-      <span className="pm-sync">{etat}</span>
-      <button type="button" className="btn discret petit" onClick={() => setVue(vue === 'mdp' ? null : 'mdp')}>Mot de passe</button>
-      <button type="button" className="btn discret petit" onClick={ligne.deconnecter}>Déconnexion</button>
-      {vue === 'partage' && actif && <Partage ligne={ligne} fermer={() => setVue(null)} />}
+    <div className="pm-moi">
+      <b>{session.compte.nom || session.compte.email}</b>
+      <small>{session.compte.email}</small>
+      <div className="pm-moi-liens">
+        <button type="button" className="lien" onClick={() => setVue(vue === 'mdp' ? null : 'mdp')}>Mot de passe</button>
+        <button type="button" className="lien" onClick={ligne.deconnecter}>Déconnexion</button>
+      </div>
       {vue === 'mdp' && <ChangerMdp ligne={ligne} fermer={() => setVue(null)} />}
     </div>
+  );
+}
+
+/* Écran d'accueil d'un compte sans entreprise ouverte. */
+export function Accueil({ ligne, s, VIDE }) {
+  const prenom = (ligne.session.compte.nom || '').split(' ')[0];
+  const local = !s.exemple && s.profil.nom;
+  return (
+    <section className="pm-accueil">
+      <h2>Bienvenue{prenom ? `, ${prenom}` : ''}</h2>
+      {ligne.espaces.length ? (
+        <>
+          <p>Choisissez l’entreprise sur laquelle vous voulez travailler.</p>
+          <div className="pm-accueil-liste">{ligne.espaces.map((e) => <button key={e.id} type="button" onClick={() => ligne.ouvrir(e.id)}><b>{e.nom}</b><small>{e.role === 'client' ? 'Votre espace client' : 'Vous êtes qualiticien'}</small></button>)}</div>
+        </>
+      ) : <p>Votre compte est prêt. Créez la première entreprise que vous accompagnez : vous pourrez ensuite en ajouter d’autres et les partager avec vos clients.</p>}
+      <div className="pm-ligne" style={{ justifyContent: 'flex-start' }}>
+        <button type="button" className="btn principal" onClick={() => ligne.creer({ ...VIDE(), profil: { ...VIDE().profil, nom: 'Nouvelle entreprise' } })}>Créer une entreprise</button>
+        {local && <button type="button" className="btn secondaire" onClick={() => ligne.creer(s)}>Mettre en ligne « {s.profil.nom} » (sur cet appareil)</button>}
+        <button type="button" className="btn discret" onClick={() => ligne.creer({ ...s, exemple: false, profil: { ...s.profil, nom: 'Exemple Jus Kër Yaay' } })} hidden={!s.exemple}>Créer à partir de l’exemple</button>
+      </div>
+    </section>
   );
 }
 

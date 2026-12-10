@@ -162,3 +162,48 @@
 .pm-membres li span { flex: 1; } .pm-membres small { color: var(--gris); }
 .pm-membres b { font-size: 12px; text-transform: capitalize; }
 .pm-cherche { border: 1.5px solid var(--trait); border-radius: 10px; padding: 8px 12px; font-size: 15px; min-width: min(100%, 280px); }
+
+/* Mise en page logiciel : menu à gauche */
+.pm-app { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: calc(100vh - 59px); align-items: start; }
+.pm-side { position: sticky; top: 59px; height: calc(100vh - 59px); overflow-y: auto; background: #fff; border-right: 1px solid var(--trait); display: flex; flex-direction: column; gap: 14px; padding: 18px 14px; }
+.pm-marque { font-family: 'Sora'; font-weight: 800; font-size: 19px; text-decoration: none; color: var(--encre); }
+.pm-marque b { color: var(--teal); }
+.pm-ent { display: grid; gap: 4px; margin-top: 10px; padding: 10px 12px; background: #f6f8fb; border-radius: 12px; }
+.pm-ent label { font-size: 12px; font-weight: 700; color: var(--gris); }
+.pm-ent select { width: 100%; border: 1.5px solid var(--trait); border-radius: 10px; padding: 8px 10px; font-size: 15px; font-weight: 700; background: #fff; color: var(--encre); }
+.pm-ent b { font-size: 15px; }
+.pm-ent small, .pm-moi small { color: var(--gris); font-size: 12.5px; line-height: 1.4; }
+.pm-ent .lien, .pm-moi .lien { font-size: 13px; justify-self: start; }
+.pm-burger { display: none; }
+.pm-menu { display: grid; gap: 12px; }
+.pm-groupe { display: grid; gap: 2px; align-content: start; }
+.pm-groupe > span { font-size: 12px; font-weight: 700; color: var(--gris); padding: 0 10px 2px; }
+.pm-groupe a { text-decoration: none; color: var(--encre); font-weight: 600; font-size: 14.5px; padding: 8px 10px; border-radius: 9px; }
+.pm-groupe a:hover { background: #f1f4f8; }
+.pm-groupe a.on { background: var(--nuit); color: #fff; }
+.pm-side-bas { margin-top: auto; display: grid; gap: 12px; border-top: 1px solid var(--trait); padding-top: 14px; }
+.pm-moi { display: grid; gap: 4px; }
+.pm-moi-liens { display: flex; gap: 14px; }
+.pm-main { padding: 22px clamp(16px, 3vw, 36px) 70px; min-width: 0; max-width: 1240px; }
+.pm-main .pm-bandeau { margin: 0 0 18px; }
+.pm-side .pm-fenetre { padding: 12px; }
+.pm-side .pm-fenetre .pm-saisie { grid-template-columns: 1fr; }
+.pm-accueil { background: #fff; border: 1px solid var(--trait); border-radius: 18px; padding: clamp(20px, 4vw, 36px); max-width: 760px; }
+.pm-accueil h2 { margin: 0 0 6px; font-size: 28px; }
+.pm-accueil p { color: var(--gris); line-height: 1.5; }
+.pm-accueil-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 14px 0 18px; }
+.pm-accueil-liste button { text-align: left; border: 1.5px solid var(--trait); background: #fff; border-radius: 12px; padding: 12px 14px; cursor: pointer; display: grid; gap: 2px; }
+.pm-accueil-liste button:hover { border-color: var(--teal); }
+.pm-accueil-liste small { color: var(--gris); }
+@media (max-width: 1000px) {
+  .pm-app { grid-template-columns: 1fr; }
+  .pm-side { position: sticky; top: 59px; z-index: 20; height: auto; max-height: calc(100vh - 59px); border-right: 0; border-bottom: 1px solid var(--trait); padding: 10px 16px; gap: 8px; }
+  .pm-side-haut { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+  .pm-side-haut .pm-ent { grid-column: 1 / -1; margin: 0; padding: 8px 10px; }
+  .pm-burger { display: block; grid-column: 2; grid-row: 1; justify-self: end; border: 1.5px solid var(--nuit); background: var(--nuit); color: #fff; font-weight: 700; font-size: 14px; border-radius: 10px; padding: 9px 14px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pm-side .pm-menu, .pm-side .pm-side-bas { display: none; }
+  .pm-side.ouvert { overflow-y: auto; }
+  .pm-side.ouvert .pm-menu { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); padding: 6px 0; }
+  .pm-side.ouvert .pm-side-bas { display: grid; }
+  .pm-main { padding-top: 16px; }
+}
