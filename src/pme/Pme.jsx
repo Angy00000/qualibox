@@ -5,6 +5,7 @@ import { Doc } from '../components/Doc.jsx';
 import { aujourdhui, creerPdf, dateFr, ecrireBrouillon, ecrireEntreprise, lireBrouillon, lireEntreprise, telecharger } from '../lib.js';
 import { CATEGORIES, outil as trouverOutil } from '../tools/index.js';
 import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
+import { BarreCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
 import './pme.css';
 
 /* ---------- Données et outils ---------- */
@@ -66,7 +67,9 @@ function exemple() {
   };
 }
 
+const fusion = (v) => ({ ...VIDE(), ...v, profil: { ...VIDE().profil, ...(v?.profil || {}) }, delais: { ...VIDE().delais, ...(v?.delais || {}) } });
 function charger() {
+  try { const a = espaceActif(); const c = a && JSON.parse(localStorage.getItem(cacheDe(a.id)) || 'null'); if (c) return fusion(c); } catch { /* rien */ }
   try { const v = JSON.parse(localStorage.getItem(CLE) || 'null'); if (v) return { ...VIDE(), ...v, profil: { ...VIDE().profil, ...v.profil } }; } catch { /* rien */ }
   return exemple();
 }
@@ -133,8 +136,39 @@ function preRemplir(id, s, nc) {
     'fiche-nc': nc && { reference: nc.num, detecte: nc.date, produit: nc.lot, description: d, gravite: nc.gravite, cause: nc.pq.filter(Boolean).join(' → '), corrective: nc.action, resp: nc.resp, echeance: nc.echeance, verification: nc.efficacite },
     pareto: parOrigine.length ? { titre: 'Non-conformités par origine', objet: 'Non-conformités', unite: 'NC', categories: parOrigine.sort((a, b) => b[1] - a[1]).map(([nom, nb]) => ({ nom, nb: String(nb) })) } : null,
     'plan-action': ouvertes.length ? { titre: 'Plan d’actions qualité', contexte: 'Actions issues des non-conformités, des registres et de l’audit interne.', actions: ouvertes.map((n) => ({ action: n.action || n.description, origine: ORIG_PA.includes(n.source) ? n.source : 'Non-conformité', resp: n.resp, echeance: n.echeance, statut: 'a_faire', avancement: 0, preuve: '' })) } : null,
+    ...autres(id, s),
   }[id];
   return f ? { ...base, ...f } : null;
+}
+
+/* Reprise des modules dans les autres outils QualiBox. */
+function autres(id, s) {
+  const act = ACTIVITES[s.profil.activite] || ACTIVITES.jus;
+  const et = etapesDe(s);
+  const mois = new Date().getMonth() + 2 > 12 ? 1 : new Date().getMonth() + 2;
+  const freq = (f) => (/usage|lot|service/i.test(f) ? 'Après chaque usage' : /semaine/i.test(f) ? 'Hebdomadaire' : /mois/i.test(f) ? 'Mensuelle' : 'Quotidienne');
+  const persoAFormer = s.personnel.filter((p) => !p.formation || jours(p.formation) > s.delais.formation);
+  const dernierLot = [...s.prod].sort((a, b) => a.date.localeCompare(b.date)).pop();
+  const temp = et.filter((e) => e.p?.num?.u === '°C');
+  const ouvertes = s.nc.filter((n) => n.statut !== 'clôturée');
+  const ind = calculer(s);
+  const c = act === ACTIVITES.cosm ? 'ISO 22716' : 'HACCP / ISO 22000';
+  const out = {};
+  if (id === 'haccp') out.haccp = { titre: `Plan HACCP · ${s.profil.nom || act.court}`, produit: s.profil.produits || act.produit, usage: 'Consommation par le grand public', etapes: et.flatMap((e) => e.d.map(([t, d]) => ({ etape: `${e.i + 1}. ${e.e}`, type: t, danger: d, mesure: e.m, niveau: e.t === 'ccp' ? 'ccp' : e.t === 'oprp' ? 'prpo' : 'non', limite: e.p?.lim || '', surveillance: e.p?.surv || '', correction: e.p?.corr || '', enregistrement: e.p?.enr || '' }))), verification: 'Audit interne annuel, revue des registres chaque semaine, vérification des thermomètres chaque année.' };
+  if (id === 'eval-fournisseurs' && s.fournisseurs.length) out['eval-fournisseurs'] = { titre: 'Évaluation des fournisseurs', periode: String(new Date().getFullYear()), criteres: [{ nom: 'Qualité des produits', poids: 33 }, { nom: 'Respect des délais', poids: 17 }, { nom: 'Hygiène du transport et du site', poids: 33 }, { nom: 'Documents (factures, lots, analyses)', poids: 17 }], fournisseurs: s.fournisseurs.map((f) => ({ nom: f.nom, produit: f.produit, notes: ['q', 'd', 'h', 'doc'].map((k) => Math.max(1, Math.min(4, Math.round(((f.notes[k] - 1) * 3) / 4) + 1))), commentaire: f.contact ? `Contact : ${f.contact}` : '' })) };
+  if (id === 'plan-formation') out['plan-formation'] = { titre: 'Plan de formation', annee: String(new Date().getFullYear() + (new Date().getMonth() > 9 ? 1 : 0)), formations: [
+    { formation: act === ACTIVITES.cosm ? 'Bonnes pratiques de fabrication (ISO 22716)' : 'Hygiène alimentaire et bonnes pratiques', public: persoAFormer.map((p) => p.nom).join(', ') || 'Toute l’équipe', objectif: 'Appliquer les règles d’hygiène au poste', type: 'Interne', organisme: s.profil.responsable, mois, heures: 4, personnes: Math.max(1, persoAFormer.length || s.personnel.length), cout: 0, statut: 'prevue', efficacite: 'Observation au poste après 1 mois', evaluation: '' },
+    { formation: 'Surveillance des points critiques et actions en cas d’écart', public: 'Personnes qui remplissent les registres', objectif: 'Mesurer, enregistrer, réagir', type: 'Interne', organisme: s.profil.responsable, mois, heures: 2, personnes: Math.max(1, s.personnel.length), cout: 0, statut: 'prevue', efficacite: 'Registres complets et justes', evaluation: '' },
+  ] };
+  if (id === 'matrice-competences' && s.personnel.length) out['matrice-competences'] = { titre: 'Matrice des compétences', competences: ['Hygiène', 'Surveillance des CCP', 'Nettoyage', 'Traçabilité'], personnes: s.personnel.map((p) => ({ nom: p.nom, fonction: p.poste, niveaux: [p.formation && jours(p.formation) <= s.delais.formation ? 2 : 0, 0, 0, 0] })), plan: persoAFormer.length ? `Former à l’hygiène : ${persoAFormer.map((p) => p.nom).join(', ')}.` : '' };
+  if (id === 'tracabilite' && dernierLot) out.tracabilite = { titre: `Fiche de traçabilité · lot ${dernierLot.lot}`, lot: dernierLot.lot, produit: dernierLot.produit, fabrication: dernierLot.date, quantite: dernierLot.qte, unite: '', matieres: dernierLot.mps.map((mid) => s.mp.find((m) => m.id === mid)).filter(Boolean).map((m) => ({ matiere: m.matiere, fournisseur: m.fournisseur, lot: m.lotF || m.lot, quantite: m.qte, reception: m.date })), etapes: et.filter((e) => e.p).map((e) => ({ etape: e.e, date: dernierLot.date, operateur: '', controle: e.p.lim })), expeditions: dernierLot.clients.split(';').map((x) => x.trim()).filter(Boolean).map((cl) => ({ client: cl, date: dernierLot.date, quantite: '', document: '' })) };
+  if (id === 'plan-nettoyage') out['plan-nettoyage'] = { titre: 'Plan de nettoyage et désinfection', lieu: s.profil.adresse, lignes: zones(s.profil.activite, s.profil.froid).map(([zone, f, methode, produit]) => ({ zone, element: '', frequence: freq(f), produit, methode, resp: s.profil.responsable })) };
+  if (id === 'controle-reception' && s.mp.length) out['controle-reception'] = { titre: 'Contrôle à réception', periode: '', livraisons: s.mp.slice(-15).map((m) => ({ date: m.date, fournisseur: m.fournisseur, produit: m.matiere, lot: m.lotF, temp: '', tempMax: '', checks: { quantite: true, emballage: true, etiquetage: true, aspect: true, documents: true }, decision: 'accepte', commentaire: m.qte ? `Quantité : ${m.qte}` : '', visa: '' })) };
+  if (id === 'politique-qualite') { const pq = PROCEDURES[0].corps(s.profil, act); out['politique-qualite'] = { titre: 'Politique qualité et sécurité des aliments', mission: pq.intro, vision: '', axes: pq.objectifs.map((o) => ({ axe: 'Sécurité et conformité des produits', objectif: o, indicateur: '', cible: '' })), engagements: pq.engagements, signataire: s.profil.responsable, fonction: 'Gérant(e)' }; }
+  if (id === 'releve-temperatures' && temp.length) { const rs = s.registres.filter((r) => temp.some((e) => e.i === r.etape)).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)); out['releve-temperatures'] = { titre: 'Relevé de températures', equipements: temp.map((e) => ({ nom: e.e, type: e.p.num.min != null && e.p.num.min >= 50 ? 'chaud' : 'positif', min: e.p.num.min ?? '', max: e.p.num.max ?? '' })), releves: rs.length ? rs.map((r) => ({ date: r.date, moment: r.heure < '12:00' ? 'Matin' : r.heure < '15:00' ? 'Midi' : 'Soir', valeurs: temp.map((e) => (e.i === r.etape ? r.valeur : '')), visa: r.visa, action: r.commentaire })) : [{ date: aujourdhui(), moment: 'Matin', valeurs: temp.map(() => ''), visa: '', action: '' }] }; }
+  if (id === 'programme-audits') out['programme-audits'] = { titre: 'Programme d’audits', annee: String(new Date().getFullYear() + 1), objectifs: 'Vérifier l’application des bonnes pratiques et du plan HACCP, et l’efficacité des actions.', audits: [{ theme: 'Bonnes pratiques et plan HACCP', type: 'Audit interne', referentiel: c, auditeur: s.profil.responsable, audite: s.profil.nom, mois, statut: 'prevu' }, ...s.fournisseurs.filter((f) => scoreFournisseur(f) < 70).map((f) => ({ theme: `Fournisseur ${f.nom}`, type: 'Audit fournisseur', referentiel: c, auditeur: s.profil.responsable, audite: f.nom, mois: mois === 12 ? 1 : mois + 1, statut: 'prevu' }))] };
+  if (id === 'revue-direction') { const t = (k) => ind.find((x) => x[0].startsWith(k)); const v = (r) => (r ? `${r[1]}${r[2]}` : '—'); out['revue-direction'] = { titre: 'Revue de direction', periode: String(new Date().getFullYear()), participants: [s.profil.responsable, 'Direction'].filter(Boolean).join(', '), points: { actions: { texte: '', avis: '' }, enjeux: { texte: '', avis: '' }, clients: { texte: '', avis: '' }, objectifs: { texte: `Bonnes pratiques : ${v(t('Bonnes'))} (objectif ≥ 80 %).`, avis: scoreDiag(s.diag) >= 80 ? 'ok' : 'surveiller' }, processus: { texte: `Relevés conformes sur 30 jours : ${v(t('Relevés'))} ; lots tracés : ${v(t('Lots'))}.`, avis: '' }, nc: { texte: `${s.nc.length} non-conformités dont ${ouvertes.length} ouvertes ; délai moyen de clôture : ${v(t('Délai'))}.`, avis: ouvertes.length ? 'surveiller' : 'ok' }, mesures: { texte: '', avis: '' }, audits: { texte: s.audits.length ? `Dernier audit : ${[...s.audits].sort((a, b) => a.date.localeCompare(b.date)).pop().score} %.` : 'Aucun audit interne réalisé.', avis: s.audits.length ? 'ok' : 'insuffisant' }, fournisseurs: { texte: `Fournisseurs agréés : ${v(t('Fournisseurs'))}.`, avis: '' }, ressources: { texte: `Personnel à jour (visite et formation) : ${v(t('Personnel'))}.`, avis: '' }, risques: { texte: '', avis: '' }, amelioration: { texte: '', avis: '' } }, decisions: ouvertes.slice(0, 5).map((n) => ({ decision: n.action || n.description, type: 'Amélioration', resp: n.resp, echeance: n.echeance })), conclusion: '' }; }
+  return out;
 }
 
 /* ---------- Petits composants ---------- */
@@ -160,7 +194,8 @@ export function Pme() {
   const aller = useNavigate();
   const ent = useMemo(() => { const e = lireEntreprise(); return { ...e, nom: s.profil.nom || e.nom }; }, [s.profil.nom]);
 
-  useEffect(() => { try { localStorage.setItem(CLE, JSON.stringify(s)); } catch { /* plein */ } }, [s]);
+  const ligne = useEnLigne(s, (d) => setS(fusion(d)), setToast);
+  useEffect(() => { if (ligne.actif) return; try { localStorage.setItem(CLE, JSON.stringify(s)); } catch { /* plein */ } }, [s, ligne.actif]);
   useEffect(() => { document.title = 'QualiBox PME · Système qualité de votre entreprise'; }, []);
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t); }, [toast]);
   useEffect(() => {
@@ -204,6 +239,7 @@ export function Pme() {
           </div>
           <button type="button" className="btn principal" disabled={!!job} onClick={() => pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{job ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
         </div>
+        <BarreCompte ligne={ligne} s={s} VIDE={VIDE} />
         {s.exemple && (
           <div className="pm-bandeau">
             <span>Vous regardez un exemple (Jus Kër Yaay). Remplacez-le par votre entreprise quand vous êtes prêt.</span>
@@ -522,6 +558,10 @@ const TableNettoyage = ({ s }) => (
 );
 
 /* ---------- Registres ---------- */
+const MOTS = {
+  fr: { titre: 'Registres', texte: 'Une saisie prend dix secondes. La valeur est comparée à la limite ; en cas d’écart, la non-conformité s’ouvre toute seule.', date: 'Date', heure: 'Heure', lot: 'Lot', mesure: 'Mesure', resultat: 'Résultat', ok: 'Conforme', ko: 'Non conforme', ecart: 'Écart', hors: 'Hors limite', comm: 'Commentaire ou correction', visa: 'Visa', initiales: 'Initiales', enreg: 'Enregistrer', limite: 'Limite', nett: 'Nettoyage', regNett: 'Registre de nettoyage', zone: 'Zone', fait: 'Nettoyage fait', etape: 'étape', vide: 'Aucune ligne pour l’instant.', okT: 'Relevé enregistré.', koT: 'Écart enregistré : une non-conformité a été ouverte.', nettT: 'Nettoyage enregistré.' },
+  wo: { titre: 'Kayiti topp', texte: 'Bind natt bi ci saa si. Bu natt bi weesoo dayo bi, QualiBox dina ubbi benn njuumte.', date: 'Bés', heure: 'Waxtu', lot: 'Lot', mesure: 'Natt', resultat: 'Njureef', ok: 'Baax na', ko: 'Baaxul', ecart: 'Baaxul', hors: 'Weesu na dayo bi', comm: 'Lu ñu def', visa: 'Xaatim', initiales: 'Sa tur', enreg: 'Denc', limite: 'Dayo', nett: 'Setal', regNett: 'Kayitu setal', zone: 'Bérab', fait: 'Setal nañu ko', etape: 'tolluwaay', vide: 'Amul dara fi ba leegi.', okT: 'Denc nañu ko.', koT: 'Denc nañu ko : ubbi nañu benn njuumte.', nettT: 'Denc nañu setal bi.' },
+};
 function Registres({ ctx }) {
   const { s, maj, pdf, occupe, etapes, toast } = ctx;
   const suivis = etapes.filter((x) => x.p);
@@ -540,55 +580,58 @@ function Registres({ ctx }) {
       if (!conforme) out.nc = [...x.nc, nouvelleNc(x, { source: 'Registre CCP', description: `${e.e} : ${f.valeur || 'non conforme'}${e.p.num ? ` ${e.p.num.u}` : ''} (limite : ${e.p.lim})`, lot: f.lot, gravite: e.t === 'ccp' ? 'majeure' : 'mineure', correction: f.commentaire })];
       return out;
     });
-    toast(conforme ? 'Relevé enregistré.' : 'Écart enregistré : une non-conformité a été ouverte.');
+    toast(conforme ? MOTS[s.langue || 'fr'].okT : MOTS[s.langue || 'fr'].koT);
     setF({ ...vide, visa: f.visa });
   };
+  const L = MOTS[s.langue] || MOTS.fr;
   const lignes = s.registres.filter((r) => String(r.etape) === onglet).sort((a, b) => (b.date + b.heure).localeCompare(a.date + a.heure));
   return (
     <>
-      <Tete titre="Registres" texte="Une saisie prend dix secondes. La valeur est comparée à la limite ; en cas d’écart, la non-conformité s’ouvre toute seule." />
+      <Tete titre={L.titre} texte={L.texte}>
+        <div className="pm-langue" role="group" aria-label="Langue">{[['fr', 'Français'], ['wo', 'Wolof']].map(([k, n]) => <button key={k} type="button" className={(s.langue || 'fr') === k ? 'on' : ''} onClick={() => maj({ langue: k })}>{n}</button>)}</div>
+      </Tete>
       <div className="puces pm-puces">
         {suivis.map((x) => <button key={x.i} type="button" className={`puce${onglet === String(x.i) ? ' active' : ''}`} onClick={() => setOnglet(String(x.i))}>{x.p.enr}</button>)}
-        <button type="button" className={`puce${onglet === 'net' ? ' active' : ''}`} onClick={() => setOnglet('net')}>Nettoyage</button>
+        <button type="button" className={`puce${onglet === 'net' ? ' active' : ''}`} onClick={() => setOnglet('net')}>{L.nett}</button>
       </div>
       {onglet === 'net' ? (
         <section className="panneau">
-          <h2>Registre de nettoyage</h2>
+          <h2>{L.regNett}</h2>
           <div className="pm-saisie">
-            <Sel label="Zone" value={zone} onChange={setZone} options={zones(s.profil.activite, s.profil.froid).map((z) => [z[0], z[0]])} />
-            <Champ label="Visa" value={visaN} onChange={setVisaN} placeholder="Initiales" />
-            <button type="button" className="btn principal" onClick={() => { maj((x) => ({ nettoyage: [...x.nettoyage, { id: uid(), date: aujourdhui(), zone, visa: visaN }] })); toast('Nettoyage enregistré.'); }}>Nettoyage fait</button>
+            <Sel label={L.zone} value={zone} onChange={setZone} options={zones(s.profil.activite, s.profil.froid).map((z) => [z[0], z[0]])} />
+            <Champ label={L.visa} value={visaN} onChange={setVisaN} placeholder={L.initiales} />
+            <button type="button" className="btn principal" onClick={() => { maj((x) => ({ nettoyage: [...x.nettoyage, { id: uid(), date: aujourdhui(), zone, visa: visaN }] })); toast(L.nettT); }}>{L.fait}</button>
           </div>
-          <TableSimple tete={['Date', 'Zone', 'Visa', '']} lignes={[...s.nettoyage].reverse().map((n) => [dateFr(n.date), n.zone, n.visa, <Suppr key="x" onClick={() => maj((x) => ({ nettoyage: x.nettoyage.filter((y) => y.id !== n.id) }))} />])} />
+          <TableSimple vide={L.vide} tete={[L.date, L.zone, L.visa, '']} lignes={[...s.nettoyage].reverse().map((n) => [dateFr(n.date), n.zone, n.visa, <Suppr key="x" onClick={() => maj((x) => ({ nettoyage: x.nettoyage.filter((y) => y.id !== n.id) }))} />])} />
         </section>
       ) : e && (
         <section className="panneau">
-          <div className="pm-ligne"><h2 style={{ margin: 0 }}>{e.p.enr} · étape {e.i + 1}</h2><button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf(e.p.enr, `registre-${e.i + 1}`, <DocRegistre e={e} lignes={lignes} />, `${e.e} · limite : ${e.p.lim}`)}>PDF</button></div>
-          <p className="pm-limite"><b>Limite :</b> {e.p.lim}</p>
+          <div className="pm-ligne"><h2 style={{ margin: 0 }}>{e.p.enr} · {L.etape} {e.i + 1}</h2><button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf(e.p.enr, `registre-${e.i + 1}`, <DocRegistre e={e} lignes={lignes} />, `${e.e} · limite : ${e.p.lim}`)}>PDF</button></div>
+          <p className="pm-limite"><b>{L.limite} :</b> {e.p.lim}</p>
           <div className="pm-saisie">
-            <Champ label="Date" type="date" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
-            <Champ label="Heure" type="time" value={f.heure} onChange={(v) => setF({ ...f, heure: v })} />
-            <Champ label="Lot" value={f.lot} onChange={(v) => setF({ ...f, lot: v })} />
-            {e.p.num ? <Champ label={`Mesure (${e.p.num.u})`} value={f.valeur} onChange={(v) => setF({ ...f, valeur: v })} placeholder={String(e.p.num.min ?? e.p.num.max)} />
-              : <Sel label="Résultat" value={f.conforme} onChange={(v) => setF({ ...f, conforme: v })} options={[['oui', 'Conforme'], ['non', 'Non conforme']]} />}
-            <Champ label="Commentaire ou correction" value={f.commentaire} onChange={(v) => setF({ ...f, commentaire: v })} />
-            <Champ label="Visa" value={f.visa} onChange={(v) => setF({ ...f, visa: v })} placeholder="Initiales" />
+            <Champ label={L.date} type="date" value={f.date} onChange={(v) => setF({ ...f, date: v })} />
+            <Champ label={L.heure} type="time" value={f.heure} onChange={(v) => setF({ ...f, heure: v })} />
+            <Champ label={L.lot} value={f.lot} onChange={(v) => setF({ ...f, lot: v })} />
+            {e.p.num ? <Champ label={`${L.mesure} (${e.p.num.u})`} value={f.valeur} onChange={(v) => setF({ ...f, valeur: v })} placeholder={String(e.p.num.min ?? e.p.num.max)} />
+              : <Sel label={L.resultat} value={f.conforme} onChange={(v) => setF({ ...f, conforme: v })} options={[['oui', L.ok], ['non', L.ko]]} />}
+            <Champ label={L.comm} value={f.commentaire} onChange={(v) => setF({ ...f, commentaire: v })} />
+            <Champ label={L.visa} value={f.visa} onChange={(v) => setF({ ...f, visa: v })} placeholder={L.initiales} />
           </div>
           <div className="pm-ligne">
-            <span>{auto === null ? '' : auto ? <Etat k="ok">Conforme</Etat> : <Etat k="ko">Hors limite</Etat>}</span>
-            <button type="button" className="btn principal" disabled={e.p.num && nombre(f.valeur) === null} onClick={ajouter}>Enregistrer</button>
+            <span>{auto === null ? '' : auto ? <Etat k="ok">{L.ok}</Etat> : <Etat k="ko">{L.hors}</Etat>}</span>
+            <button type="button" className="btn principal" disabled={e.p.num && nombre(f.valeur) === null} onClick={ajouter}>{L.enreg}</button>
           </div>
-          <TableSimple tete={['Date', 'Heure', 'Lot', 'Mesure', 'Résultat', 'Commentaire', 'Visa', '']} lignes={lignes.map((r) => [dateFr(r.date), r.heure, r.lot, r.valeur, r.conforme ? <Etat k="ok">Conforme</Etat> : <Etat k="ko">Écart</Etat>, r.commentaire, r.visa, <Suppr key="x" onClick={() => maj((x) => ({ registres: x.registres.filter((y) => y.id !== r.id) }))} />])} />
+          <TableSimple vide={L.vide} tete={[L.date, L.heure, L.lot, L.mesure, L.resultat, L.comm, L.visa, '']} lignes={lignes.map((r) => [dateFr(r.date), r.heure, r.lot, r.valeur, r.conforme ? <Etat k="ok">{L.ok}</Etat> : <Etat k="ko">{L.ecart}</Etat>, r.commentaire, r.visa, <Suppr key="x" onClick={() => maj((x) => ({ registres: x.registres.filter((y) => y.id !== r.id) }))} />])} />
         </section>
       )}
     </>
   );
 }
 const Suppr = ({ onClick }) => <button type="button" className="x" aria-label="Supprimer" onClick={() => { if (window.confirm('Supprimer cette ligne ?')) onClick(); }}>×</button>;
-const TableSimple = ({ tete, lignes }) => (lignes.length ? (
+const TableSimple = ({ tete, lignes, vide = 'Aucune ligne pour l’instant.' }) => (lignes.length ? (
   <div className="pm-scroll"><table className="pm-table"><thead><tr>{tete.map((t, i) => <th key={i}>{t}</th>)}</tr></thead>
     <tbody>{lignes.map((l, i) => <tr key={i}>{l.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
-) : <Vide>Aucune ligne pour l’instant.</Vide>);
+) : <Vide>{vide}</Vide>);
 
 /* ---------- Non-conformités ---------- */
 function NonConf({ ctx }) {

@@ -19,6 +19,11 @@ const R = {
   ce853: 'Règl. CE 853/2004, annexe III, section IX',
   cxc1: 'Codex CXC 1-1969 (révision 2022)',
   bp: 'Bonne pratique professionnelle (pas de valeur chiffrée dans les normes)',
+  viande: 'Règl. CE 853/2004, annexe III, section I (viandes ≤ +7 °C, abats ≤ +3 °C)',
+  eauCodex: 'Codex CXS 227-2001 et CXC 48-1983 ; OMS, directives eau de boisson',
+  aflaArachide: 'Codex CXS 193-1995 : aflatoxines totales ≤ 15 µg/kg (arachides à transformer) ; Codex CXC 55-2004',
+  huile: 'Codex CXS 210-1999 : huiles vierges, acidité ≤ 4 mg KOH/g, peroxydes ≤ 15 meq O2/kg',
+  cosm: 'ISO 22716 (bonnes pratiques de fabrication des cosmétiques) ; Règl. CE 1223/2009',
 };
 export const REFS = R;
 
@@ -87,6 +92,64 @@ export const ACTIVITES = {
       { e: 'Maintien au chaud', t: 'ccp', d: [['B', 'Développement de germes entre +10 et +63 °C']], m: 'Bain-marie ou marmite sur feu doux', p: { lim: '≥ +63 °C jusqu’au service', ref: R.arrete, num: { min: 63, u: '°C' }, surv: 'Température toutes les heures', corr: 'Réchauffer à cœur si moins de 2 h, sinon jeter', enr: 'Fiche maintien au chaud' } },
       { e: 'Refroidissement des restes', t: 'ccp', f: 1, d: [['B', 'Germes sporulés (Clostridium, Bacillus)']], m: 'Portions plates, refroidissement rapide', p: { lim: 'De +63 °C à moins de +10 °C en moins de 2 heures', ref: R.arrete7, num: { max: 10, u: '°C' }, surv: 'Heure et température au début et après 2 h', corr: 'Jeter le plat', enr: 'Fiche refroidissement' } },
       { e: 'Service', t: 'prp', d: [['B', 'Contamination par le personnel']], m: 'Mains lavées, pinces et louches, pas de contact direct' },
+    ],
+  },
+  boul: {
+    nom: 'Boulangerie et pâtisserie (pain, gâteaux, beignets)', produit: 'Pain tapalapa', court: 'Boulangerie-pâtisserie',
+    steps: [
+      { e: 'Réception farine, œufs, beurre', t: 'oprp', d: [['P', 'Insectes et corps étrangers dans la farine'], ['B', 'Œufs sales ou fêlés (salmonelle)'], ['A', 'Gluten, œuf, lait, arachide']], m: 'Fournisseurs suivis, sacs intacts, œufs propres non fêlés', p: { lim: 'Emballages intacts, aucun insecte ; produits laitiers ≤ +4 °C', ref: R.arrete, num: { max: 4, u: '°C' }, surv: 'Contrôle visuel et température à chaque livraison', corr: 'Refus du lot', enr: 'Fiche réception' } },
+      { e: 'Stockage', t: 'prp', f: 1, d: [['P', 'Rongeurs, charançons'], ['B', 'Rupture du froid (crème, beurre)']], m: 'Farine sur palettes, fermée ; frais au réfrigérateur' },
+      { e: 'Tamisage et pesée', t: 'oprp', d: [['P', 'Fils de sac, insectes, ficelles']], m: 'Tamisage de toute la farine', p: { lim: 'Toute la farine passe au tamis, tamis intact', ref: R.bp, surv: 'Contrôle du tamis à chaque fournée', corr: 'Retamiser, remplacer le tamis', enr: 'Fiche tamisage' } },
+      { e: 'Pétrissage et façonnage', t: 'prp', w: 1, d: [['B', 'Contamination par les mains'], ['C', 'Surdosage d’améliorant']], m: 'Mains lavées, recette écrite, améliorants pesés' },
+      { e: 'Cuisson', t: 'ccp', d: [['B', 'Survie des germes dans une mie crue']], m: 'Four à température stable, temps contrôlé', p: { lim: 'Mie cuite à cœur (≥ 92 °C au centre du pain)', ref: R.bp, num: { min: 92, u: '°C' }, surv: 'Sonde à cœur sur un pain par fournée', corr: 'Prolonger la cuisson, écarter les pains crus', enr: 'Fiche cuisson' } },
+      { e: 'Crèmes et garnitures', t: 'ccp', f: 1, d: [['B', 'Salmonelle, staphylocoque dans les crèmes']], m: 'Crème cuite, refroidie vite, gardée au froid', p: { lim: 'Refroidie de +63 °C à moins de +10 °C en moins de 2 h, puis ≤ +3 °C', ref: `${R.arrete7} ; ${R.arrete}`, num: { max: 10, u: '°C' }, surv: 'Température après 2 h de refroidissement', corr: 'Jeter la crème', enr: 'Fiche refroidissement' } },
+      { e: 'Refroidissement et emballage', t: 'prp', d: [['B', 'Moisissures si emballé chaud']], m: 'Refroidir sur grille propre avant emballage, étiquette avec allergènes' },
+      { e: 'Vente', t: 'prp', f: 1, d: [['B', 'Pâtisseries à la crème hors du froid']], m: 'Vitrine réfrigérée pour les pâtisseries à la crème, pinces pour servir' },
+    ],
+  },
+  viande: {
+    nom: 'Viande (boucherie, dibiterie, grillades)', produit: 'Dibi d’agneau', court: 'Viande et dibiterie',
+    steps: [
+      { e: 'Achat et réception', t: 'ccp', d: [['B', 'Viande d’animal malade ou non inspecté'], ['B', 'Germes si la viande est chaude']], m: 'Achat à l’abattoir agréé, estampille sanitaire, transport au froid', p: { lim: 'Estampille vétérinaire présente ; viande ≤ +7 °C, abats ≤ +3 °C', ref: R.viande, num: { max: 7, u: '°C' }, surv: 'Contrôle de l’estampille et de la température à chaque arrivage', corr: 'Refus de la viande', enr: 'Fiche réception' } },
+      { e: 'Stockage au froid', t: 'oprp', f: 1, d: [['B', 'Multiplication des germes']], m: 'Chambre froide ou réfrigérateur réservé, viande crue en bas', p: { lim: '≤ +4 °C', ref: R.arrete, num: { max: 4, u: '°C' }, surv: 'Température matin et soir', corr: 'Transférer, réparer, détruire si trop longtemps hors limite', enr: 'Fiche températures' } },
+      { e: 'Découpe', t: 'prp', w: 1, d: [['B', 'Contamination par couteaux et billots'], ['P', 'Esquilles d’os']], m: 'Billot nettoyé et désinfecté, couteaux réservés, tenue propre' },
+      { e: 'Marinade et assaisonnement', t: 'prp', d: [['B', 'Marinade laissée au chaud'], ['A', 'Moutarde, arachide']], m: 'Marinade au froid, jetée après usage' },
+      { e: 'Cuisson au grill', t: 'ccp', d: [['B', 'Survie des pathogènes dans les morceaux épais']], m: 'Morceaux de taille régulière, cuisson contrôlée', p: { lim: '≥ 70 °C à cœur ; viande hachée ≥ 74 °C', ref: `${R.oms} ; ${R.fdaCode}`, num: { min: 70, u: '°C' }, surv: 'Thermomètre sonde, plusieurs morceaux par service', corr: 'Remettre au grill', enr: 'Fiche cuisson' } },
+      { e: 'Service et vente', t: 'prp', d: [['B', 'Recontamination par la planche du cru']], m: 'Planche et pinces différentes pour le cru et le cuit, papier propre' },
+    ],
+  },
+  eau: {
+    nom: 'Eau en sachet ou en bouteille', produit: 'Eau en sachet 400 mL', court: 'Eau conditionnée',
+    steps: [
+      { e: 'Captage (forage ou réseau)', t: 'oprp', d: [['B', 'Contamination fécale de la source'], ['C', 'Nitrates, fluor, fer']], m: 'Forage protégé, analyse complète de la source', p: { lim: 'Analyse de la source conforme aux directives OMS (E. coli absent dans 100 mL)', ref: R.eauCodex, surv: 'Analyse en laboratoire au moins deux fois par an', corr: 'Arrêt de la production, recherche de la cause', enr: 'Résultats d’analyse' } },
+      { e: 'Stockage en cuve', t: 'prp', d: [['B', 'Biofilm, eau stagnante']], m: 'Cuve couverte, nettoyée et désinfectée régulièrement' },
+      { e: 'Filtration', t: 'oprp', d: [['P', 'Sable, particules'], ['B', 'Germes accrochés aux particules']], m: 'Filtres à sable et cartouches, changés selon le fabricant', p: { lim: 'Cartouches changées à la date prévue, eau limpide', ref: R.bp, surv: 'Date des cartouches et aspect de l’eau chaque jour', corr: 'Changer les cartouches, reprendre la filtration', enr: 'Fiche filtration' } },
+      { e: 'Désinfection (UV ou chlore)', t: 'ccp', d: [['B', 'Bactéries, virus pathogènes']], m: 'Lampe UV en service et dans sa durée de vie, ou chloration dosée', p: { lim: 'Lampe UV allumée et dans sa durée de vie ; si chloration, chlore libre de 0,2 à 0,5 mg/L', ref: R.eauCodex, num: { min: 0.2, u: 'mg/L' }, surv: 'Voyant UV et heures de la lampe, ou chlore libre mesuré à chaque démarrage', corr: 'Arrêt, réparation, lots produits isolés', enr: 'Fiche désinfection' } },
+      { e: 'Ensachage et soudure', t: 'ccp', w: 1, d: [['B', 'Recontamination par la machine ou les mains'], ['P', 'Soudure ouverte']], m: 'Machine nettoyée, film stocké fermé, opérateur en tenue', p: { lim: 'Aucune fuite sur 10 sachets testés par heure', ref: R.bp, surv: 'Test de pression sur échantillon chaque heure', corr: 'Régler la soudeuse, écarter les sachets depuis le dernier contrôle bon', enr: 'Fiche conditionnement' } },
+      { e: 'Stockage et distribution', t: 'prp', d: [['C', 'Migration du plastique au soleil']], m: 'Stockage à l’ombre, sur palettes, rotation rapide' },
+    ],
+  },
+  huile: {
+    nom: 'Huile d’arachide artisanale', produit: 'Huile d’arachide 1 L', court: 'Huile d’arachide',
+    steps: [
+      { e: 'Réception des arachides', t: 'ccp', d: [['C', 'Aflatoxines (graines moisies)'], ['P', 'Pierres, coques']], m: 'Graines sèches, fournisseur suivi, analyse par lot', p: { lim: 'Graines sèches, sans moisissure ; aflatoxines totales ≤ 15 µg/kg sur analyse', ref: R.aflaArachide, surv: 'Contrôle visuel de chaque sac ; analyse par lot important', corr: 'Refus du lot ou tri renforcé', enr: 'Fiche réception' } },
+      { e: 'Tri des graines', t: 'ccp', d: [['C', 'Aflatoxines concentrées dans les graines abîmées']], m: 'Tri manuel : retirer graines moisies, ridées, noircies ou cassées', p: { lim: 'Aucune graine moisie, noircie ou ridée dans un échantillon de 500 g', ref: R.aflaArachide, surv: 'Contrôle d’un échantillon de 500 g par lot', corr: 'Reprendre le tri', enr: 'Fiche tri' } },
+      { e: 'Torréfaction', t: 'prp', d: [['C', 'Composés brûlés si surchauffe']], m: 'Feu régulier, brassage, couleur contrôlée' },
+      { e: 'Pressage', t: 'prp', w: 1, d: [['P', 'Particules métalliques'], ['B', 'Matériel sale']], m: 'Presse nettoyée avant chaque lot' },
+      { e: 'Décantation et filtration', t: 'oprp', d: [['P', 'Dépôts, impuretés'], ['C', 'Rancissement si l’eau reste']], m: 'Décantation, filtration sur tissu propre, chauffage doux pour chasser l’eau', p: { lim: 'Huile limpide ; acidité ≤ 4 mg KOH/g et peroxydes ≤ 15 meq O2/kg sur analyse', ref: R.huile, surv: 'Aspect à chaque lot ; analyse deux fois par an', corr: 'Refiltrer ; lot déclassé si hors norme', enr: 'Fiche filtration' } },
+      { e: 'Conditionnement', t: 'prp', d: [['C', 'Bidons ayant contenu des produits chimiques']], m: 'Bouteilles neuves de qualité alimentaire, jamais de bidons récupérés' },
+      { e: 'Stockage', t: 'prp', d: [['C', 'Rancissement à la lumière et à la chaleur']], m: 'À l’abri de la lumière et de la chaleur, date limite sur l’étiquette' },
+    ],
+  },
+  cosm: {
+    nom: 'Cosmétiques et savons (savon, beurre de karité, crèmes)', produit: 'Savon au karité', court: 'Cosmétiques et savons',
+    steps: [
+      { e: 'Réception des matières', t: 'oprp', d: [['C', 'Soude caustique mal étiquetée'], ['B', 'Beurre de karité rance ou moisi']], m: 'Fiches de données de sécurité, étiquettes claires', p: { lim: 'Matière identifiée et étiquetée, fiche de sécurité disponible pour les produits chimiques', ref: R.cosm, surv: 'Contrôle à chaque livraison', corr: 'Refus ou mise en quarantaine', enr: 'Fiche réception' } },
+      { e: 'Pesée', t: 'ccp', d: [['C', 'Excès de soude : brûlures de la peau']], m: 'Balance vérifiée, recette écrite, double contrôle', p: { lim: 'Pesée conforme à la recette à ± 1 %, contrôlée par une deuxième personne', ref: R.cosm, surv: 'Double pesée à chaque lot', corr: 'Reprendre la pesée, lot bloqué si doute', enr: 'Fiche de fabrication' } },
+      { e: 'Mélange et saponification', t: 'prp', w: 1, d: [['C', 'Projections de soude (risque pour l’opérateur)']], m: 'Gants, lunettes, tablier ; soude versée dans l’eau, jamais l’inverse' },
+      { e: 'Moulage et cure', t: 'ccp', d: [['C', 'Savon encore caustique']], m: 'Cure de 4 à 6 semaines dans un local aéré', p: { lim: 'pH du savon ≤ 10 en fin de cure', ref: `${R.cosm} ; ${R.bp}`, num: { max: 10, u: 'pH' }, surv: 'Bandelette pH sur chaque lot avant mise en vente', corr: 'Prolonger la cure, lot bloqué', enr: 'Fiche de cure' } },
+      { e: 'Crèmes et produits avec eau', t: 'oprp', d: [['B', 'Bactéries et moisissures dans les produits contenant de l’eau']], m: 'Eau bouillie ou purifiée, conservateur autorisé, pots propres', p: { lim: 'Conservateur autorisé à la dose prévue ; aucun développement visible à 30 jours', ref: R.cosm, surv: 'Échantillon témoin observé à 30 jours', corr: 'Rappel du lot', enr: 'Fiche de fabrication' } },
+      { e: 'Étiquetage et stockage', t: 'prp', d: [['A', 'Allergènes de parfum non déclarés']], m: 'Étiquette : nom, ingrédients, lot, date, fabricant, précautions' },
     ],
   },
 };
@@ -161,7 +224,7 @@ export function zones(act, froid) {
     ['Murs, portes, poignées', 'Chaque semaine', 'Laver, rincer, désinfecter les poignées', 'Détergent désinfectant'],
   ];
   if (froid) z.splice(2, 0, ['Réfrigérateur ou chambre froide', 'Chaque semaine', 'Vider, laver, rincer, désinfecter, contrôler les joints', 'Eau bicarbonatée puis eau javellisée']);
-  const x = { jus: ['Cuves et tamis', 'Après chaque lot', 'Démonter, laver, ébouillanter', 'Eau chaude, savon'], cer: ['Couscoussiers et claies de séchage', 'Après chaque lot', 'Laver, sécher au soleil, couvrir', 'Savon'], poi: ['Four de fumage et claies', 'Chaque semaine', 'Gratter la suie, laver les claies', 'Brosse, eau chaude'], lait: ['Marmites, bidons et pots', 'Après chaque lot', 'Laver, rincer, ébouillanter, retourner pour sécher', 'Eau chaude, savon'], resto: ['Hotte et plaques de cuisson', 'Chaque semaine', 'Dégraisser, rincer', 'Dégraissant alimentaire'] }[act];
+  const x = { jus: ['Cuves et tamis', 'Après chaque lot', 'Démonter, laver, ébouillanter', 'Eau chaude, savon'], cer: ['Couscoussiers et claies de séchage', 'Après chaque lot', 'Laver, sécher au soleil, couvrir', 'Savon'], poi: ['Four de fumage et claies', 'Chaque semaine', 'Gratter la suie, laver les claies', 'Brosse, eau chaude'], lait: ['Marmites, bidons et pots', 'Après chaque lot', 'Laver, rincer, ébouillanter, retourner pour sécher', 'Eau chaude, savon'], resto: ['Hotte et plaques de cuisson', 'Chaque semaine', 'Dégraisser, rincer', 'Dégraissant alimentaire'], boul: ['Pétrin, plaques et four', 'Chaque jour', 'Gratter, brosser, essuyer ; pétrin lavé et séché', 'Eau chaude, savon'], viande: ['Billot, couteaux et grill', 'Après chaque service', 'Gratter, laver, désinfecter, rincer', 'Eau chaude, eau javellisée'], eau: ['Cuves, filtres et ensacheuse', 'Chaque semaine', 'Vider, brosser, désinfecter, rincer à l’eau traitée', 'Désinfectant alimentaire'], huile: ['Presse, décanteurs et filtres', 'Après chaque lot', 'Dégraisser, laver, sécher', 'Eau chaude, savon'], cosm: ['Marmites, moules et spatules', 'Après chaque lot', 'Laver, rincer, sécher ; matériel réservé', 'Eau chaude, savon'] }[act];
   if (x) z.push(x);
   return z;
 }
