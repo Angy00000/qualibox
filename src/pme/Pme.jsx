@@ -5,7 +5,7 @@ import { Doc } from '../components/Doc.jsx';
 import { aujourdhui, creerPdf, dateFr, ecrireBrouillon, ecrireEntreprise, lireBrouillon, lireEntreprise, telecharger } from '../lib.js';
 import { CATEGORIES, outil as trouverOutil } from '../tools/index.js';
 import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
-import { BarreCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
+import { Admin, BarreCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
 import './pme.css';
 
 /* ---------- Données et outils ---------- */
@@ -212,7 +212,7 @@ export function Pme() {
     return () => { annule = true; };
   }, [job]);
 
-  if (!MODULES.some(([k]) => k === module)) return <Navigate to="/pme" replace />;
+  if (module !== 'admin' && !MODULES.some(([k]) => k === module)) return <Navigate to="/pme" replace />;
   const maj = (patch) => setS((x) => ({ ...x, ...(typeof patch === 'function' ? patch(x) : patch) }));
   const pdf = (titre, fichier, contenu, sujet) => { if (!job) setJob({ titre, fichier, contenu, sujet }); };
   const ouvrir = (id, nc) => {
@@ -226,7 +226,7 @@ export function Pme() {
     aller(`/outil/${o.id}?pme=1`);
   };
   const ctx = { s, maj, pdf, ouvrir, occupe: !!job, toast: setToast, etapes: etapesDe(s), act: ACTIVITES[s.profil.activite] || ACTIVITES.jus };
-  const Vue = { outils: ToutOutils, '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
+  const Vue = { admin: () => null, outils: ToutOutils, '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
 
   return (
     <main className="pm">
@@ -250,7 +250,7 @@ export function Pme() {
           {MODULES.map(([k, n]) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{n}</NavLink>)}
         </nav>
       </div>
-      <div className="pm-corps"><Vue ctx={ctx} />{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</div>
+      <div className="pm-corps">{module === 'admin' ? <Admin ligne={ligne} secteurs={Object.fromEntries(Object.entries(ACTIVITES).map(([k, a]) => [k, a.court]))} /> : <Vue ctx={ctx} />}{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</div>
       <div className="hors-ecran" aria-hidden="true">
         {job && <div ref={capture}><Doc outil={{ nom: job.titre }} entreprise={ent} meta={{ titre: job.sujet || s.profil.nom, date: aujourdhui(), redacteur: s.profil.responsable, reference: 'QB-PME' }}>{job.contenu}</Doc></div>}
       </div>

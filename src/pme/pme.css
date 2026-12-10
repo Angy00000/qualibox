@@ -161,3 +161,4 @@
 .pm-membres li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--trait); }
 .pm-membres li span { flex: 1; } .pm-membres small { color: var(--gris); }
 .pm-membres b { font-size: 12px; text-transform: capitalize; }
+.pm-cherche { border: 1.5px solid var(--trait); border-radius: 10px; padding: 8px 12px; font-size: 15px; min-width: min(100%, 280px); }

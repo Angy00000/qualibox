@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
 /* Compte en ligne QualiBox PME : connexion, entreprises, partage, sauvegarde automatique. */
 const CLE_SESSION = 'qb:pme:session';
@@ -38,7 +39,11 @@ export function useEnLigne(s, remplacer, toast) {
 
   const rafraichir = async (j = session?.jeton) => {
     if (!j) return [];
-    try { const r = await api('moi', { jeton: j }); setEspaces(r.espaces); return r.espaces; } catch (e) { echec(e); return []; }
+    try {
+      const r = await api('moi', { jeton: j }); setEspaces(r.espaces);
+      setSession((x) => { if (!x || x.compte?.admin === r.compte.admin) return x; const n = { ...x, compte: { ...x.compte, ...r.compte } }; ecrire(CLE_SESSION, n); return n; });
+      return r.espaces;
+    } catch (e) { echec(e); return []; }
   };
   useEffect(() => { if (session) rafraichir(); /* eslint-disable-next-line */ }, [session?.jeton]);
 
@@ -129,9 +134,12 @@ export function BarreCompte({ ligne, s, VIDE }) {
       </select>
       {!actif && !s.exemple && <button type="button" className="btn secondaire petit" onClick={() => ligne.creer(s)}>Mettre cette entreprise en ligne</button>}
       {actif?.role === 'qualiticien' && <button type="button" className="btn secondaire petit" onClick={() => setVue(vue === 'partage' ? null : 'partage')}>Partager</button>}
+      {session.compte.admin && <Link to="/pme/admin" className="btn secondaire petit">Console admin</Link>}
       <span className="pm-sync">{etat}</span>
+      <button type="button" className="btn discret petit" onClick={() => setVue(vue === 'mdp' ? null : 'mdp')}>Mot de passe</button>
       <button type="button" className="btn discret petit" onClick={ligne.deconnecter}>Déconnexion</button>
       {vue === 'partage' && actif && <Partage ligne={ligne} fermer={() => setVue(null)} />}
+      {vue === 'mdp' && <ChangerMdp ligne={ligne} fermer={() => setVue(null)} />}
     </div>
   );
 }
@@ -194,5 +202,66 @@ function Partage({ ligne, fermer }) {
       {msg && <p className="aide">{msg}</p>}
       <div style={{ textAlign: 'right' }}><button type="button" className="btn discret petit" onClick={fermer}>Fermer</button></div>
     </form>
+  );
+}
+
+function ChangerMdp({ ligne, fermer }) {
+  const [f, setF] = useState({ ancien: '', nouveau: '' });
+  const [msg, setMsg] = useState('');
+  const envoyer = async (ev) => {
+    ev.preventDefault();
+    try { await ligne.api('mdp', { corps: f }); setMsg('Mot de passe changé.'); setF({ ancien: '', nouveau: '' }); } catch (e) { setMsg(e.message); }
+  };
+  return (
+    <form className="pm-fenetre" onSubmit={envoyer}>
+      <h3>Changer le mot de passe</h3>
+      <div className="champ"><label htmlFor="pm-a">Mot de passe actuel</label><input id="pm-a" type="password" required value={f.ancien} onChange={(e) => setF({ ...f, ancien: e.target.value })} autoComplete="current-password" /></div>
+      <div className="champ"><label htmlFor="pm-n">Nouveau mot de passe (8 caractères minimum)</label><input id="pm-n" type="password" required minLength={8} value={f.nouveau} onChange={(e) => setF({ ...f, nouveau: e.target.value })} autoComplete="new-password" /></div>
+      {msg && <p className="aide">{msg}</p>}
+      <div className="pm-ligne"><button type="button" className="btn discret petit" onClick={fermer}>Fermer</button><button type="submit" className="btn principal">Changer</button></div>
+    </form>
+  );
+}
+
+const jourFr = (d) => (d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
+/* Console d'administration : réservée aux adresses administrateur. */
+export function Admin({ ligne, secteurs }) {
+  const aller = useNavigate();
+  const [v, setV] = useState(null);
+  const [q, setQ] = useState('');
+  const [msg, setMsg] = useState('');
+  const charger = async () => { try { setV(await ligne.api('admin_vue')); } catch (e) { setMsg(e.message); } };
+  useEffect(() => { if (ligne.session?.compte?.admin) charger(); /* eslint-disable-next-line */ }, [ligne.session?.compte?.admin]);
+  if (!ligne.session) return <p className="pm-vide">Connectez-vous avec le compte administrateur pour ouvrir la console.</p>;
+  if (!ligne.session.compte.admin) return <p className="pm-vide">Cette console est réservée à l’administrateur de QualiBox.</p>;
+  if (!v) return <p className="pm-vide">{msg || 'Chargement de la console…'}</p>;
+  const t = q.trim().toLowerCase();
+  const ent = v.entreprises.filter((e) => !t || `${e.nom} ${e.membres} ${e.responsable}`.toLowerCase().includes(t));
+  const cpt = v.comptes.filter((c) => !t || `${c.email} ${c.nom}`.toLowerCase().includes(t));
+  const ouvrir = async (id) => { try { await ligne.api('admin_acces', { corps: { id } }); await ligne.rafraichir(); await ligne.ouvrir(id); aller('/pme'); } catch (e) { setMsg(e.message); } };
+  const act = async (action, corps, question) => { if (question && !window.confirm(question)) return; try { const r = await ligne.api(action, { corps }); if (r.mdp) setMsg(`Nouveau mot de passe provisoire de ${r.email} : ${r.mdp} (à lui transmettre ; il pourra le changer depuis « Mot de passe »).`); else setMsg('Fait.'); charger(); } catch (e) { setMsg(e.message); } };
+  return (
+    <>
+      <div className="pm-tete"><div><h2>Console d’administration</h2><p>Tous les comptes et toutes les entreprises de QualiBox PME.</p></div>
+        <div className="pm-actions"><input className="pm-cherche" placeholder="Rechercher une entreprise, un e-mail…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Rechercher" /><button type="button" className="btn secondaire petit" onClick={charger}>Actualiser</button></div></div>
+      <div className="pm-chiffres">
+        <div className="cle"><b>{v.stats.entreprises}</b><span>Entreprises</span></div>
+        <div><b>{v.stats.comptes}</b><span>Comptes</span></div>
+        <div><b>{v.stats.actives7}</b><span>Entreprises actives sur 7 jours</span></div>
+        <div><b>{v.stats.nouveaux30}</b><span>Nouveaux comptes sur 30 jours</span></div>
+        <div><b>{v.stats.invitations}</b><span>Invitations en attente</span></div>
+      </div>
+      {msg && <p className="pm-alerte" style={{ borderColor: 'var(--teal)', background: 'var(--teal-pale)' }}>{msg}</p>}
+      <section className="panneau"><h2>Entreprises ({ent.length})</h2>
+        <div className="pm-scroll"><table className="pm-table"><thead><tr><th>Entreprise</th><th>Secteur</th><th>Accès</th><th>Relevés</th><th>NC</th><th>Modifiée</th><th /></tr></thead>
+          <tbody>{ent.map((e) => <tr key={e.id}><td><b>{e.nom}</b><div className="pm-petit">{e.responsable || ''}</div></td><td>{secteurs[e.activite] || '—'}</td><td className="pm-petit">{e.membres || '—'}</td><td>{e.registres}</td><td>{e.nc}</td><td>{jourFr(e.maj_le)}</td>
+            <td style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn secondaire petit" onClick={() => ouvrir(e.id)}>Ouvrir</button> <button type="button" className="btn discret petit" onClick={() => act('admin_suppr_espace', { id: e.id }, `Supprimer définitivement « ${e.nom} » et toutes ses données ?`)}>Supprimer</button></td></tr>)}</tbody></table></div>
+      </section>
+      <section className="panneau"><h2>Comptes ({cpt.length})</h2>
+        <div className="pm-scroll"><table className="pm-table"><thead><tr><th>Compte</th><th>Créé le</th><th>Entreprises</th><th>Dernière activité</th><th /></tr></thead>
+          <tbody>{cpt.map((c) => <tr key={c.id}><td><b>{c.nom || c.email}</b>{c.nom && <div className="pm-petit">{c.email}</div>}{v.admins.includes(c.email) && <div className="pm-petit">Administrateur</div>}</td><td>{jourFr(c.cree_le)}</td><td>{c.entreprises}</td><td>{jourFr(c.derniere)}</td>
+            <td style={{ whiteSpace: 'nowrap' }}><button type="button" className="btn secondaire petit" onClick={() => act('admin_mdp', { compte: c.id }, `Créer un mot de passe provisoire pour ${c.email} ?`)}>Réinitialiser le mot de passe</button> {!v.admins.includes(c.email) && <button type="button" className="btn discret petit" onClick={() => act('admin_suppr_compte', { compte: c.id }, `Supprimer le compte ${c.email} ? Ses entreprises restent, sans cet accès.`)}>Supprimer</button>}</td></tr>)}</tbody></table></div>
+      </section>
+    </>
   );
 }
