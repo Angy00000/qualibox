@@ -264,3 +264,4 @@
   .pa-topbar button { background: none; border: 0; color: #fff; font-size: 22px; cursor: pointer; padding: 0 4px; }
   .pa-content { padding: 18px 16px 60px; }
 }
+.pm-chip.cS { background: #dc2626; } .pm-chip.cH { background: #0891b2; } .pm-chip.cE { background: #7c3aed; } .pm-chip.cO { background: #64748b; }

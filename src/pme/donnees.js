@@ -1,7 +1,7 @@
 // QualiBox PME : base de connaissances (activités, dangers, limites de référence, bonnes pratiques, procédures).
 // Chaque limite critique porte sa référence. L'entreprise peut l'adapter dans son plan HACCP.
 
-export const TYPES = { B: 'Biologique', C: 'Chimique', P: 'Physique', A: 'Allergène' };
+export const TYPES = { B: 'Biologique', C: 'Chimique', P: 'Physique', A: 'Allergène', S: 'Sécurité', H: 'Hygiène et santé', E: 'Éducatif', O: 'Organisation' };
 export const STATUTS = { ccp: 'CCP', oprp: 'PRPo', prp: 'BP' };
 
 const R = {
@@ -23,6 +23,7 @@ const R = {
   eauCodex: 'Codex CXS 227-2001 et CXC 48-1983 ; OMS, directives eau de boisson',
   aflaArachide: 'Codex CXS 193-1995 : aflatoxines totales ≤ 15 µg/kg (arachides à transformer) ; Codex CXC 55-2004',
   huile: 'Codex CXS 210-1999 : huiles vierges, acidité ≤ 4 mg KOH/g, peroxydes ≤ 15 meq O2/kg',
+  iso21001: 'ISO 21001:2018 (systèmes de management des organismes d’éducation)',
   cosm: 'ISO 22716 (bonnes pratiques de fabrication des cosmétiques) ; Règl. CE 1223/2009',
 };
 export const REFS = R;
@@ -141,6 +142,32 @@ export const ACTIVITES = {
       { e: 'Stockage', t: 'prp', d: [['C', 'Rancissement à la lumière et à la chaleur']], m: 'À l’abri de la lumière et de la chaleur, date limite sur l’étiquette' },
     ],
   },
+  ecole: {
+    nom: 'École (préscolaire, élémentaire, collège)', produit: 'Enseignement', court: 'École', ecole: true,
+    steps: [
+      { e: 'Inscription et dossier de l’élève', t: 'prp', d: [['O', 'Dossier incomplet : pas d’extrait de naissance, de carnet de vaccination ou de contact d’urgence'], ['H', 'Allergie ou maladie de l’enfant non connue']], m: 'Liste des pièces exigées, fiche de renseignements avec allergies, traitements et 2 contacts d’urgence' },
+      { e: 'Arrivée et sortie des élèves', t: 'ccp', d: [['S', 'Enfant remis à une personne non autorisée'], ['S', 'Enfant qui sort seul de l’école']], m: 'Portail surveillé aux heures d’entrée et de sortie, liste des personnes autorisées par élève', p: { lim: 'Aucun enfant du préscolaire ou du CI-CP remis à une personne absente de sa fiche d’autorisation', ref: `${R.iso21001} § 8.5 ; ${R.bp}`, surv: 'Contrôle au portail par l’enseignant ou le surveillant à chaque sortie', corr: 'Garder l’enfant, appeler les parents, informer la direction', enr: 'Registre des sorties' } },
+      { e: 'Présence des élèves et des enseignants', t: 'oprp', d: [['S', 'Absence d’un élève non signalée aux parents'], ['E', 'Classe sans enseignant']], m: 'Appel matin et après-midi, parents prévenus le jour même, remplacement organisé', p: { lim: 'Appel fait dans chaque classe avant 8 h 30 ; parents d’un élève absent prévenus le jour même', ref: R.iso21001, surv: 'Cahier d’appel visé par la direction chaque jour', corr: 'Appeler les parents, organiser le remplacement de l’enseignant', enr: 'Cahier d’appel' } },
+      { e: 'Enseignement et progression', t: 'oprp', d: [['E', 'Programme officiel non couvert à la fin de l’année'], ['E', 'Préparations de cours absentes']], m: 'Progression annuelle par classe, cahier de textes, visite de classe par la direction', p: { lim: 'Retard sur la progression annuelle inférieur à 2 semaines', ref: `${R.iso21001} § 8.3 ; programmes officiels de l’éducation de base`, num: { max: 2, u: 'semaines' }, surv: 'Contrôle du cahier de textes chaque semaine, visite de classe chaque mois', corr: 'Plan de rattrapage avec l’enseignant', enr: 'Fiche de suivi pédagogique' } },
+      { e: 'Évaluations et bulletins', t: 'oprp', d: [['E', 'Erreur de note ou de moyenne sur un bulletin'], ['O', 'Bulletin remis en retard']], m: 'Saisie par l’enseignant, vérification par une deuxième personne avant édition', p: { lim: 'Chaque bulletin vérifié par une deuxième personne avant remise ; 0 erreur signalée par les parents', ref: `${R.iso21001} § 8.5.1`, surv: 'Contrôle de 100 % des bulletins avant remise', corr: 'Corriger et rééditer, informer la famille', enr: 'Fiche de vérification des bulletins' } },
+      { e: 'Cantine et goûter', t: 'ccp', f: 1, d: [['H', 'Intoxication alimentaire'], ['H', 'Allergie alimentaire (arachide, lait, œuf)']], m: 'Repas servis chauds, liste des enfants allergiques affichée en cantine, vendeuses de la cour contrôlées', p: { lim: 'Plats chauds ≥ +63 °C jusqu’au service ; aucun aliment interdit servi à un enfant allergique', ref: `${R.arrete} ; ${R.oms}`, num: { min: 63, u: '°C' }, surv: 'Température des plats à chaque service, liste des allergies vérifiée', corr: 'Réchauffer ou ne pas servir, prévenir les parents en cas d’incident', enr: 'Fiche cantine' } },
+      { e: 'Eau, toilettes et hygiène des locaux', t: 'prp', w: 1, d: [['H', 'Maladies liées aux mains sales et à l’eau'], ['H', 'Toilettes sales ou sans eau']], m: 'Points de lavage des mains avec savon, toilettes nettoyées deux fois par jour, eau de boisson potable' },
+      { e: 'Sécurité des locaux et évacuation', t: 'ccp', d: [['S', 'Incendie, panique, sortie bloquée'], ['S', 'Chute, blessure dans la cour']], m: 'Plan d’évacuation affiché, extincteurs vérifiés, exercice d’évacuation chaque trimestre, cour contrôlée', p: { lim: 'Exercice d’évacuation chaque trimestre ; toute l’école dehors en moins de 3 minutes', ref: `${R.iso21001} § 7.1.4 et 8.2 ; ${R.bp}`, num: { max: 3, u: 'min' }, surv: 'Chronométrage de chaque exercice, compte des élèves au point de rassemblement', corr: 'Analyser les retards, revoir les consignes et les sorties', enr: 'Fiche d’exercice d’évacuation' } },
+      { e: 'Santé et infirmerie', t: 'oprp', d: [['H', 'Médicament donné sans accord des parents'], ['H', 'Maladie contagieuse non signalée']], m: 'Trousse de secours complète, personne formée aux premiers secours, parents appelés', p: { lim: 'Aucun médicament sans autorisation écrite des parents ; chaque passage à l’infirmerie noté', ref: `${R.iso21001} § 8.5 ; ${R.bp}`, surv: 'Revue du registre infirmerie chaque semaine', corr: 'Prévenir les parents, orienter vers un médecin si besoin', enr: 'Registre infirmerie' } },
+      { e: 'Sorties et activités', t: 'oprp', d: [['S', 'Enfant perdu ou blessé pendant une sortie']], m: 'Autorisation parentale, liste nominative, encadrement suffisant, trousse de secours', p: { lim: 'Autorisation signée pour chaque élève ; au moins 1 adulte pour 10 élèves (1 pour 8 en préscolaire)', ref: R.bp, surv: 'Compte des élèves au départ, à chaque étape et au retour', corr: 'Annuler la sortie si l’encadrement manque', enr: 'Fiche de sortie' } },
+      { e: 'Écoute des parents et réclamations', t: 'prp', d: [['O', 'Réclamation non traitée'], ['O', 'Parents non informés']], m: 'Registre des réclamations, réponse sous 7 jours, réunions de parents chaque trimestre' },
+    ],
+    chapitres: [
+      { k: 'e_contexte', nom: 'Projet et direction de l’école', ref: 'ISO 21001 § 4, 5', items: ['Projet d’école écrit et connu des enseignants', 'Politique qualité signée par la direction et affichée', 'Rôles écrits : direction, enseignants, secrétariat, surveillants', 'Autorisation d’ouverture et documents officiels à jour'] },
+      { k: 'e_pedagogie', nom: 'Enseignement', ref: 'ISO 21001 § 8.3', items: ['Progression annuelle par classe conforme au programme officiel', 'Cahier de textes tenu dans chaque classe', 'Visites de classe par la direction au moins une fois par trimestre', 'Élèves en difficulté repérés et suivis (soutien, remédiation)'] },
+      { k: 'e_evaluation', nom: 'Évaluations et résultats', ref: 'ISO 21001 § 8.5.1, 9.1', items: ['Calendrier des évaluations communiqué aux parents', 'Bulletins vérifiés avant remise', 'Résultats analysés chaque trimestre (moyennes, taux de réussite par classe)', 'Résultats aux examens officiels suivis d’une année sur l’autre'] },
+      { k: 'e_personnel', nom: 'Enseignants et personnel', ref: 'ISO 21001 § 7.1.2, 7.2', items: ['Dossier de chaque enseignant à jour (diplômes, contrat)', 'Formation continue des enseignants au moins une fois par an', 'Au moins une personne formée aux premiers secours', 'Réunions pédagogiques régulières avec compte rendu'] },
+      { k: 'e_securite', nom: 'Sécurité des enfants', ref: 'ISO 21001 § 7.1.4, 8.5', items: ['Portail surveillé aux entrées et sorties', 'Liste des personnes autorisées à récupérer chaque enfant', 'Plan d’évacuation affiché et exercice fait chaque trimestre', 'Extincteurs vérifiés dans l’année', 'Cour et équipements de jeux sans danger', 'Règlement intérieur connu des élèves et des parents'] },
+      { k: 'e_sante', nom: 'Hygiène, santé et cantine', ref: 'ISO 21001 § 7.1.4 ; Codex CXC 1-1969', items: ['Points de lavage des mains avec savon', 'Toilettes propres et en nombre suffisant', 'Eau de boisson potable', 'Trousse de secours complète et registre infirmerie', 'Fiche santé de chaque élève (allergies, contacts d’urgence)', 'Cantine : repas chauds, propreté, liste des allergies'] },
+      { k: 'e_parents', nom: 'Parents et communication', ref: 'ISO 21001 § 7.4, 9.1.2', items: ['Réunions de parents chaque trimestre', 'Réclamations enregistrées et traitées', 'Enquête de satisfaction des parents chaque année', 'Données des élèves protégées (accès limité, pas de diffusion)'] },
+      { k: 'e_amelioration', nom: 'Suivi et amélioration', ref: 'ISO 21001 § 9.2, 9.3, 10', items: ['Non-conformités enregistrées et actions suivies', 'Audit interne au moins une fois par an', 'Bilan annuel de la direction avec décisions écrites'] },
+    ],
+  },
   cosm: {
     nom: 'Cosmétiques et savons (savon, beurre de karité, crèmes)', produit: 'Savon au karité', court: 'Cosmétiques et savons',
     steps: [
@@ -155,7 +182,7 @@ export const ACTIVITES = {
 };
 
 /* Bonnes pratiques et exigences : base du diagnostic et de l'audit interne. */
-export const CHAPITRES = [
+const CH_ALIM = [
   { k: 'locaux', nom: 'Locaux et équipements', ref: 'ISO/TS 22002-1 § 4, 5, 8', items: [
     'Murs, sols et plafonds lisses, lavables et en bon état',
     'Marche en avant : la zone sale ne croise pas la zone propre',
@@ -211,7 +238,9 @@ export const CHAPITRES = [
     'Autorisation de mise sur le marché (FRA) obtenue ou dossier déposé',
   ] },
 ];
-export const ITEMS = CHAPITRES.flatMap((c) => c.items.map((t, i) => ({ id: `${c.k}${i}`, t, ch: c.k })));
+const itemsDe = (ch) => ch.flatMap((c) => c.items.map((t, i) => ({ id: `${c.k}${i}`, t, ch: c.k })));
+export let CHAPITRES = CH_ALIM;
+export let ITEMS = itemsDe(CH_ALIM);
 
 /* Zones de nettoyage. */
 export function zones(act, froid) {
@@ -224,13 +253,13 @@ export function zones(act, froid) {
     ['Murs, portes, poignées', 'Chaque semaine', 'Laver, rincer, désinfecter les poignées', 'Détergent désinfectant'],
   ];
   if (froid) z.splice(2, 0, ['Réfrigérateur ou chambre froide', 'Chaque semaine', 'Vider, laver, rincer, désinfecter, contrôler les joints', 'Eau bicarbonatée puis eau javellisée']);
-  const x = { jus: ['Cuves et tamis', 'Après chaque lot', 'Démonter, laver, ébouillanter', 'Eau chaude, savon'], cer: ['Couscoussiers et claies de séchage', 'Après chaque lot', 'Laver, sécher au soleil, couvrir', 'Savon'], poi: ['Four de fumage et claies', 'Chaque semaine', 'Gratter la suie, laver les claies', 'Brosse, eau chaude'], lait: ['Marmites, bidons et pots', 'Après chaque lot', 'Laver, rincer, ébouillanter, retourner pour sécher', 'Eau chaude, savon'], resto: ['Hotte et plaques de cuisson', 'Chaque semaine', 'Dégraisser, rincer', 'Dégraissant alimentaire'], boul: ['Pétrin, plaques et four', 'Chaque jour', 'Gratter, brosser, essuyer ; pétrin lavé et séché', 'Eau chaude, savon'], viande: ['Billot, couteaux et grill', 'Après chaque service', 'Gratter, laver, désinfecter, rincer', 'Eau chaude, eau javellisée'], eau: ['Cuves, filtres et ensacheuse', 'Chaque semaine', 'Vider, brosser, désinfecter, rincer à l’eau traitée', 'Désinfectant alimentaire'], huile: ['Presse, décanteurs et filtres', 'Après chaque lot', 'Dégraisser, laver, sécher', 'Eau chaude, savon'], cosm: ['Marmites, moules et spatules', 'Après chaque lot', 'Laver, rincer, sécher ; matériel réservé', 'Eau chaude, savon'] }[act];
+  const x = { jus: ['Cuves et tamis', 'Après chaque lot', 'Démonter, laver, ébouillanter', 'Eau chaude, savon'], cer: ['Couscoussiers et claies de séchage', 'Après chaque lot', 'Laver, sécher au soleil, couvrir', 'Savon'], poi: ['Four de fumage et claies', 'Chaque semaine', 'Gratter la suie, laver les claies', 'Brosse, eau chaude'], lait: ['Marmites, bidons et pots', 'Après chaque lot', 'Laver, rincer, ébouillanter, retourner pour sécher', 'Eau chaude, savon'], resto: ['Hotte et plaques de cuisson', 'Chaque semaine', 'Dégraisser, rincer', 'Dégraissant alimentaire'], boul: ['Pétrin, plaques et four', 'Chaque jour', 'Gratter, brosser, essuyer ; pétrin lavé et séché', 'Eau chaude, savon'], viande: ['Billot, couteaux et grill', 'Après chaque service', 'Gratter, laver, désinfecter, rincer', 'Eau chaude, eau javellisée'], eau: ['Cuves, filtres et ensacheuse', 'Chaque semaine', 'Vider, brosser, désinfecter, rincer à l’eau traitée', 'Désinfectant alimentaire'], huile: ['Presse, décanteurs et filtres', 'Après chaque lot', 'Dégraisser, laver, sécher', 'Eau chaude, savon'], ecole: ['Classes, cour et cantine', 'Chaque jour', 'Balayer, essuyer les tables, nettoyer les toilettes deux fois par jour, laver la cantine après le repas', 'Détergent, eau de javel diluée'], cosm: ['Marmites, moules et spatules', 'Après chaque lot', 'Laver, rincer, sécher ; matériel réservé', 'Eau chaude, savon'] }[act];
   if (x) z.push(x);
   return z;
 }
 
 /* Procédures générées. p = profil, a = activité, s = étapes du plan. */
-export const PROCEDURES = [
+const PR_ALIM = [
   { id: 'politique', ref: 'PQ-01', nom: 'Politique qualité et sécurité des aliments', norme: 'ISO 22000:2018 § 5.2',
     corps: (p, a) => ({
       intro: `${p.nom || 'L’entreprise'} fabrique et vend des produits de la famille « ${a.court.toLowerCase()} ». Notre engagement est simple : chaque produit qui sort de nos ateliers est sûr, conforme à son étiquette et fabriqué dans le respect de la réglementation.`,
@@ -329,3 +358,49 @@ export const PROCEDURES = [
       'Les décisions sont écrites et suivies.',
     ], enr: ['Rapports d’audit', 'Compte rendu de revue de direction'] },
 ];
+
+/* ---------- École : procédures ---------- */
+const PR_ECOLE = [
+  { id: 'politique', ref: 'PQ-01', nom: 'Politique qualité de l’école', norme: 'ISO 21001:2018 § 5.2',
+    corps: (p) => ({
+      intro: `${p.nom || 'L’école'} accueille chaque enfant dans un cadre sûr, propre et bienveillant, et l’accompagne pour qu’il réussisse ses apprentissages. Notre démarche qualité met l’élève et sa famille au centre de toutes nos décisions.`,
+      engagements: ['Appliquer les programmes officiels et suivre la progression de chaque classe.', 'Assurer la sécurité des enfants à l’arrivée, pendant la journée et à la sortie.', 'Garder des locaux, des toilettes et une cantine propres et sains.', 'Informer les parents régulièrement et répondre à chaque réclamation.', 'Former nos enseignants chaque année.', 'Protéger les informations personnelles des élèves et des familles.'],
+      objectifs: ['Taux de réussite aux examens officiels en progrès chaque année', 'Zéro incident de sécurité grave', 'Bulletins remis à la date prévue, sans erreur', 'Plus de 80 % de parents satisfaits à l’enquête annuelle'],
+    }) },
+  { id: 'sorties', ref: 'PR-02', nom: 'Arrivée et sortie des élèves', norme: 'ISO 21001 § 8.5',
+    etapes: ['Le portail est ouvert et surveillé 30 minutes avant le début des cours et jusqu’à la sortie du dernier élève.', 'Chaque famille remplit à l’inscription la liste des personnes autorisées à récupérer l’enfant, avec leur téléphone.', 'Les enfants du préscolaire et du CI-CP ne sont remis qu’à une personne de cette liste. En cas de doute, on appelle les parents.', 'Un enfant non récupéré reste sous la garde d’un adulte de l’école ; la direction appelle la famille.', 'Tout incident est noté dans le registre des sorties.'], enr: ['Liste des personnes autorisées', 'Registre des sorties'] },
+  { id: 'inscriptions', ref: 'PR-03', nom: 'Inscriptions et dossier de l’élève', norme: 'ISO 21001 § 8.2, 8.5',
+    etapes: ['Remettre aux parents la liste des pièces : extrait de naissance, carnet de vaccination, photos, fiche de renseignements.', 'Faire remplir la fiche santé : allergies, traitements, maladies, deux contacts d’urgence.', 'Vérifier le dossier complet avant la rentrée ; relancer les familles pour les pièces manquantes.', 'Ranger les dossiers sous clé ; seules la direction et le secrétariat y ont accès.'], enr: ['Dossiers des élèves', 'Fiches santé'] },
+  { id: 'evaluations', ref: 'PR-04', nom: 'Évaluations et bulletins', norme: 'ISO 21001 § 8.5.1',
+    etapes: ['Le calendrier des évaluations est fixé en début d’année et communiqué aux parents.', 'Chaque enseignant saisit les notes de sa classe dans le logiciel de l’école.', 'Une deuxième personne vérifie chaque bulletin (notes, moyennes, rang, appréciation) avant l’édition.', 'Les bulletins sont remis à la date annoncée ; toute erreur signalée est corrigée sous 48 heures.', 'Chaque trimestre, la direction analyse les résultats par classe et décide des actions de soutien.'], enr: ['Fiche de vérification des bulletins', 'Analyse des résultats'] },
+  { id: 'securite', ref: 'PR-05', nom: 'Sécurité et évacuation', norme: 'ISO 21001 § 7.1.4',
+    etapes: ['Le plan d’évacuation est affiché dans chaque classe avec le point de rassemblement.', 'Un exercice d’évacuation est fait chaque trimestre ; il est chronométré et les élèves sont comptés au point de rassemblement.', 'Les extincteurs sont vérifiés chaque année ; leur date est notée sur l’étiquette.', 'La cour et les jeux sont contrôlés chaque semaine ; tout danger est signalé et retiré.', 'En cas d’accident : protéger, alerter les secours et les parents, noter l’incident.'], enr: ['Fiche d’exercice d’évacuation', 'Registre des incidents'] },
+  { id: 'hygiene', ref: 'PR-06', nom: 'Hygiène des locaux et cantine', norme: 'ISO 21001 § 7.1.4 ; Codex CXC 1-1969',
+    etapes: ['Les classes sont balayées chaque jour, les toilettes nettoyées deux fois par jour.', 'Du savon et de l’eau sont disponibles à chaque point de lavage des mains ; les élèves se lavent les mains avant de manger et après les toilettes.', 'L’eau de boisson est potable ; les récipients sont nettoyés chaque jour.', 'À la cantine, les plats sont servis chauds (au moins 63 °C) et la liste des enfants allergiques est affichée.', 'Les vendeuses de la cour sont autorisées par l’école et respectent des règles d’hygiène.'], enr: ['Plan de nettoyage', 'Fiche cantine'] },
+  { id: 'sante', ref: 'PR-07', nom: 'Santé et infirmerie', norme: 'ISO 21001 § 8.5',
+    etapes: ['Une trousse de secours complète est disponible ; son contenu est vérifié chaque mois.', 'Au moins une personne de l’école est formée aux premiers secours.', 'Aucun médicament n’est donné sans autorisation écrite des parents.', 'Chaque passage à l’infirmerie est noté et les parents sont prévenus.', 'En cas de maladie contagieuse, la direction informe les familles concernées.'], enr: ['Registre infirmerie', 'Autorisations de soins'] },
+  { id: 'sorties-scolaires', ref: 'PR-08', nom: 'Sorties et activités', norme: 'ISO 21001 § 8.5',
+    etapes: ['Chaque sortie est validée par la direction : programme, lieu, transport, encadrement.', 'Une autorisation parentale signée est exigée pour chaque élève.', 'Encadrement : au moins 1 adulte pour 10 élèves, 1 pour 8 en préscolaire.', 'Les élèves sont comptés au départ, à chaque étape et au retour.', 'La trousse de secours et la liste des contacts d’urgence accompagnent le groupe.'], enr: ['Fiche de sortie', 'Autorisations parentales'] },
+  { id: 'reclamations', ref: 'PR-09', nom: 'Écoute des parents et réclamations', norme: 'ISO 21001 § 9.1.2 ; ISO 10002',
+    etapes: ['Toute réclamation (orale, écrite, WhatsApp) est notée dans le registre des réclamations.', 'La direction répond à la famille sous 7 jours.', 'Si la réclamation révèle un écart, une non-conformité est ouverte avec une action corrective.', 'Une enquête de satisfaction est faite auprès des parents chaque année ; les résultats sont présentés en réunion.'], enr: ['Registre des réclamations', 'Résultats de l’enquête de satisfaction'] },
+  { id: 'nc', ref: 'PR-10', nom: 'Non-conformités et actions correctives', norme: 'ISO 21001 § 10.2',
+    etapes: ['Toute personne qui constate un écart le signale à la direction.', 'La direction prend une mesure immédiate pour protéger les élèves.', 'Elle recherche la cause avec la méthode des 5 Pourquoi.', 'Elle définit une action, un responsable et une échéance.', 'À l’échéance, elle vérifie que l’action a été efficace avant de clôturer.'], enr: ['Registre des non-conformités'] },
+  { id: 'formation', ref: 'PR-11', nom: 'Formation des enseignants et du personnel', norme: 'ISO 21001 § 7.2',
+    etapes: ['Chaque nouvel enseignant est accueilli et accompagné par un collègue expérimenté.', 'Un plan de formation est fait chaque année : pédagogie, évaluation, gestion de classe, premiers secours.', 'Chaque formation est enregistrée : date, sujet, formateur, participants.', 'La direction vérifie l’effet de la formation lors des visites de classe.'], enr: ['Registre du personnel', 'Plan de formation'] },
+  { id: 'audit', ref: 'PR-12', nom: 'Audit interne et bilan annuel', norme: 'ISO 21001 § 9.2, 9.3',
+    etapes: ['Un audit interne est fait au moins une fois par an avec la grille QualiBox École.', 'Chaque écart devient une non-conformité avec une action.', 'En fin d’année, la direction fait le bilan : résultats scolaires, sécurité, satisfaction des parents, réclamations, formations, besoins.', 'Les décisions sont écrites et suivies l’année suivante.'], enr: ['Rapports d’audit', 'Compte rendu du bilan annuel'] },
+];
+
+/* Libellés qui changent selon le secteur. */
+export let LIB = {};
+const LIB_ALIM = { plan: 'Plan HACCP', planCourt: 'Plan HACCP', points: 'points critiques', etapes: 'étapes analysées', formation: 'Formation hygiène', politique: 'Politique qualité et sécurité des aliments', entreprise: 'Entreprise', diag: 'exigences tirées de l’ISO/TS 22002-1, de l’ISO 22000 et du Codex', analyse: 'Analyse des dangers', dangers: 'Dangers', methode: 'Méthode : Codex CXC 1-1969, chapitre 2 (HACCP) ; ISO 22000:2018 § 8.5.', dossier: 'Dossier qualité et sécurité des aliments' };
+const LIB_ECOLE = { plan: 'Maîtrise des risques', planCourt: 'Plan de maîtrise des risques', points: 'points critiques', etapes: 'processus analysés', formation: 'Formation (pédagogie, premiers secours)', politique: 'Politique qualité de l’école', entreprise: 'École', diag: 'exigences tirées de l’ISO 21001 (organismes d’éducation)', analyse: 'Analyse des risques', dangers: 'Risques', methode: 'Méthode : ISO 21001:2018, approche par les risques (§ 6.1) et maîtrise des processus (§ 8).', dossier: 'Dossier qualité de l’école' };
+export function choisirSecteur(act) {
+  const e = ACTIVITES[act]?.ecole;
+  CHAPITRES = e ? ACTIVITES[act].chapitres : CH_ALIM;
+  ITEMS = itemsDe(CHAPITRES);
+  PROCEDURES = e ? PR_ECOLE : PR_ALIM;
+  LIB = e ? LIB_ECOLE : LIB_ALIM;
+}
+export let PROCEDURES = PR_ALIM;
+LIB = LIB_ALIM;

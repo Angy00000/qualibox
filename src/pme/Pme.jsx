@@ -4,7 +4,7 @@ import { Champ } from '../components/Champs.jsx';
 import { Doc } from '../components/Doc.jsx';
 import { aujourdhui, creerPdf, dateFr, ecrireBrouillon, ecrireEntreprise, lireBrouillon, lireEntreprise, telecharger } from '../lib.js';
 import { CATEGORIES, outil as trouverOutil } from '../tools/index.js';
-import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
+import { ACTIVITES, CHAPITRES, ITEMS, LIB, PROCEDURES, STATUTS, TYPES, choisirSecteur, zones } from './donnees.js';
 import { Accueil, Admin, EntrepriseActive, MonCompte, cacheDe, espaceActif, useEnLigne } from './EnLigne.jsx';
 import './pme.css';
 
@@ -108,6 +108,7 @@ const MODULES = [
 ];
 
 const NOMS = Object.fromEntries(MODULES);
+const nomModule = (k) => (k === 'haccp' ? LIB.plan : k === 'profil' ? LIB.entreprise : NOMS[k]);
 const ICONES = { '': '📊', indicateurs: '📈', profil: '🏭', diagnostic: '✅', haccp: '🛡️', documents: '📄', registres: '📝', nc: '⚠️', tracabilite: '🔗', fournisseurs: '🚚', personnel: '👥', outils: '🧰' };
 const GROUPES = [
   ['Piloter', ['', 'indicateurs']],
@@ -174,7 +175,7 @@ function autres(id, s) {
   if (id === 'tracabilite' && dernierLot) out.tracabilite = { titre: `Fiche de traçabilité · lot ${dernierLot.lot}`, lot: dernierLot.lot, produit: dernierLot.produit, fabrication: dernierLot.date, quantite: dernierLot.qte, unite: '', matieres: dernierLot.mps.map((mid) => s.mp.find((m) => m.id === mid)).filter(Boolean).map((m) => ({ matiere: m.matiere, fournisseur: m.fournisseur, lot: m.lotF || m.lot, quantite: m.qte, reception: m.date })), etapes: et.filter((e) => e.p).map((e) => ({ etape: e.e, date: dernierLot.date, operateur: '', controle: e.p.lim })), expeditions: dernierLot.clients.split(';').map((x) => x.trim()).filter(Boolean).map((cl) => ({ client: cl, date: dernierLot.date, quantite: '', document: '' })) };
   if (id === 'plan-nettoyage') out['plan-nettoyage'] = { titre: 'Plan de nettoyage et désinfection', lieu: s.profil.adresse, lignes: zones(s.profil.activite, s.profil.froid).map(([zone, f, methode, produit]) => ({ zone, element: '', frequence: freq(f), produit, methode, resp: s.profil.responsable })) };
   if (id === 'controle-reception' && s.mp.length) out['controle-reception'] = { titre: 'Contrôle à réception', periode: '', livraisons: s.mp.slice(-15).map((m) => ({ date: m.date, fournisseur: m.fournisseur, produit: m.matiere, lot: m.lotF, temp: '', tempMax: '', checks: { quantite: true, emballage: true, etiquetage: true, aspect: true, documents: true }, decision: 'accepte', commentaire: m.qte ? `Quantité : ${m.qte}` : '', visa: '' })) };
-  if (id === 'politique-qualite') { const pq = PROCEDURES[0].corps(s.profil, act); out['politique-qualite'] = { titre: 'Politique qualité et sécurité des aliments', mission: pq.intro, vision: '', axes: pq.objectifs.map((o) => ({ axe: 'Sécurité et conformité des produits', objectif: o, indicateur: '', cible: '' })), engagements: pq.engagements, signataire: s.profil.responsable, fonction: 'Gérant(e)' }; }
+  if (id === 'politique-qualite') { const pq = PROCEDURES[0].corps(s.profil, act); out['politique-qualite'] = { titre: LIB.politique, mission: pq.intro, vision: '', axes: pq.objectifs.map((o) => ({ axe: act.ecole ? 'Réussite et sécurité des élèves' : 'Sécurité et conformité des produits', objectif: o, indicateur: '', cible: '' })), engagements: pq.engagements, signataire: s.profil.responsable, fonction: 'Gérant(e)' }; }
   if (id === 'releve-temperatures' && temp.length) { const rs = s.registres.filter((r) => temp.some((e) => e.i === r.etape)).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)); out['releve-temperatures'] = { titre: 'Relevé de températures', equipements: temp.map((e) => ({ nom: e.e, type: e.p.num.min != null && e.p.num.min >= 50 ? 'chaud' : 'positif', min: e.p.num.min ?? '', max: e.p.num.max ?? '' })), releves: rs.length ? rs.map((r) => ({ date: r.date, moment: r.heure < '12:00' ? 'Matin' : r.heure < '15:00' ? 'Midi' : 'Soir', valeurs: temp.map((e) => (e.i === r.etape ? r.valeur : '')), visa: r.visa, action: r.commentaire })) : [{ date: aujourdhui(), moment: 'Matin', valeurs: temp.map(() => ''), visa: '', action: '' }] }; }
   if (id === 'programme-audits') out['programme-audits'] = { titre: 'Programme d’audits', annee: String(new Date().getFullYear() + 1), objectifs: 'Vérifier l’application des bonnes pratiques et du plan HACCP, et l’efficacité des actions.', audits: [{ theme: 'Bonnes pratiques et plan HACCP', type: 'Audit interne', referentiel: c, auditeur: s.profil.responsable, audite: s.profil.nom, mois, statut: 'prevu' }, ...s.fournisseurs.filter((f) => scoreFournisseur(f) < 70).map((f) => ({ theme: `Fournisseur ${f.nom}`, type: 'Audit fournisseur', referentiel: c, auditeur: s.profil.responsable, audite: f.nom, mois: mois === 12 ? 1 : mois + 1, statut: 'prevu' }))] };
   if (id === 'revue-direction') { const t = (k) => ind.find((x) => x[0].startsWith(k)); const v = (r) => (r ? `${r[1]}${r[2]}` : '—'); out['revue-direction'] = { titre: 'Revue de direction', periode: String(new Date().getFullYear()), participants: [s.profil.responsable, 'Direction'].filter(Boolean).join(', '), points: { actions: { texte: '', avis: '' }, enjeux: { texte: '', avis: '' }, clients: { texte: '', avis: '' }, objectifs: { texte: `Bonnes pratiques : ${v(t('Bonnes'))} (objectif ≥ 80 %).`, avis: scoreDiag(s.diag) >= 80 ? 'ok' : 'surveiller' }, processus: { texte: `Relevés conformes sur 30 jours : ${v(t('Relevés'))} ; lots tracés : ${v(t('Lots'))}.`, avis: '' }, nc: { texte: `${s.nc.length} non-conformités dont ${ouvertes.length} ouvertes ; délai moyen de clôture : ${v(t('Délai'))}.`, avis: ouvertes.length ? 'surveiller' : 'ok' }, mesures: { texte: '', avis: '' }, audits: { texte: s.audits.length ? `Dernier audit : ${[...s.audits].sort((a, b) => a.date.localeCompare(b.date)).pop().score} %.` : 'Aucun audit interne réalisé.', avis: s.audits.length ? 'ok' : 'insuffisant' }, fournisseurs: { texte: `Fournisseurs agréés : ${v(t('Fournisseurs'))}.`, avis: '' }, ressources: { texte: `Personnel à jour (visite et formation) : ${v(t('Personnel'))}.`, avis: '' }, risques: { texte: '', avis: '' }, amelioration: { texte: '', avis: '' } }, decisions: ouvertes.slice(0, 5).map((n) => ({ decision: n.action || n.description, type: 'Amélioration', resp: n.resp, echeance: n.echeance })), conclusion: '' }; }
@@ -203,6 +204,7 @@ export function Pme() {
   const [menu, setMenu] = useState(false);
   const capture = useRef(null);
   const aller = useNavigate();
+  choisirSecteur(s.profil.activite);
   const ent = useMemo(() => { const e = lireEntreprise(); return { ...e, nom: s.profil.nom || e.nom }; }, [s.profil.nom]);
 
   const ligne = useEnLigne(s, (d) => setS(fusion(d)), setToast);
@@ -227,7 +229,7 @@ export function Pme() {
   const maj = (patch) => setS((x) => ({ ...x, ...(typeof patch === 'function' ? patch(x) : patch) }));
   const pdf = (titre, fichier, contenu, sujet) => { if (!job) setJob({ titre, fichier, contenu, sujet }); };
   const pret = !ligne.session || !!ligne.actif;
-  const titreModule = module === 'admin' ? 'Console admin' : NOMS[module] || 'Tableau de bord';
+  const titreModule = module === 'admin' ? 'Console admin' : nomModule(module) || 'Tableau de bord';
   const ouvrir = (id, nc) => {
     const o = trouverOutil(id);
     if (!o) return;
@@ -252,7 +254,7 @@ export function Pme() {
           {GROUPES.map(([g, ks]) => (
             <div key={g} className="pa-groupe">
               <span>{g}</span>
-              {ks.map((k) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}><i className="ic">{ICONES[k]}</i>{NOMS[k]}</NavLink>)}
+              {ks.filter((k) => !(ctx.act.ecole && k === 'tracabilite')).map((k) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}><i className="ic">{k === 'profil' && ctx.act.ecole ? '🏫' : ICONES[k]}</i>{nomModule(k)}</NavLink>)}
             </div>
           ))}
           {ligne.session?.compte?.admin && <div className="pa-groupe"><span>Administration</span><NavLink to="/pme/admin" className={({ isActive }) => (isActive ? 'on' : '')}><i className="ic">⚙️</i>Console admin</NavLink></div>}
@@ -291,14 +293,14 @@ function alertesDe(s, etapes) {
   s.personnel.forEach((p) => {
     if (jours(p.visite) > s.delais.visite) a.push(['ko', `Visite médicale expirée : ${p.nom}`, 'personnel']);
     else if (jours(p.visite) > s.delais.visite - 30) a.push(['att', `Visite médicale à renouveler bientôt : ${p.nom}`, 'personnel']);
-    if (!p.formation) a.push(['ko', `Formation hygiène jamais faite : ${p.nom}`, 'personnel']);
-    else if (jours(p.formation) > s.delais.formation) a.push(['att', `Rappel de formation hygiène dû : ${p.nom}`, 'personnel']);
+    if (!p.formation) a.push(['ko', `${LIB.formation} jamais faite : ${p.nom}`, 'personnel']);
+    else if (jours(p.formation) > s.delais.formation) a.push(['att', `${LIB.formation} à renouveler : ${p.nom}`, 'personnel']);
   });
   s.nc.filter((n) => n.statut !== 'clôturée' && n.echeance && n.echeance < aujourdhui()).forEach((n) => a.push(['ko', `${n.num} en retard : ${n.description}`, 'nc']));
   s.fournisseurs.filter((f) => scoreFournisseur(f) < 50).forEach((f) => a.push(['att', `Fournisseur non agréé encore utilisé ? ${f.nom}`, 'fournisseurs']));
   const derAudit = s.audits.map((x) => x.date).sort().pop();
   if (!derAudit || jours(derAudit) > 365) a.push(['att', 'Audit interne à réaliser (plus d’un an ou jamais fait)', 'diagnostic']);
-  if (!s.valide) a.push(['att', 'Plan HACCP pas encore validé', 'haccp']);
+  if (!s.valide) a.push(['att', `${LIB.planCourt} pas encore validé`, 'haccp']);
   const aSurveiller = etapes.filter((e) => e.p);
   if (aSurveiller.length && !s.registres.some((r) => jours(r.date) <= 1)) a.push(['att', 'Aucun relevé de surveillance hier ni aujourd’hui', 'registres']);
   return a;
@@ -311,14 +313,14 @@ function Bord({ ctx }) {
   const ouvertes = s.nc.filter((n) => n.statut !== 'clôturée');
   const alertes = alertesDe(s, etapes);
   const route = [
-    ['Décrire l’entreprise', !!(s.profil.nom && s.profil.responsable), 'profil'],
+    [ACTIVITES[s.profil.activite]?.ecole ? 'Décrire l’école' : 'Décrire l’entreprise', !!(s.profil.nom && s.profil.responsable), 'profil'],
     ['Faire le diagnostic de départ', Object.keys(s.diag).length >= ITEMS.length * 0.8, 'diagnostic'],
-    ['Valider le plan HACCP', !!s.valide, 'haccp'],
+    [`Valider le ${LIB.planCourt.charAt(0).toLowerCase()}${LIB.planCourt.slice(1)}`, !!s.valide, 'haccp'],
     ['Imprimer et afficher les documents', !!s.docsImprimes, 'documents'],
     ['Remplir les registres chaque jour', rec.length >= 5, 'registres'],
     ['Évaluer les fournisseurs', s.fournisseurs.length > 0, 'fournisseurs'],
     ['Suivre le personnel', s.personnel.length > 0, 'personnel'],
-    ['Tenir la traçabilité', s.prod.length > 0, 'tracabilite'],
+    ...(ACTIVITES[s.profil.activite]?.ecole ? [] : [['Tenir la traçabilité', s.prod.length > 0, 'tracabilite']]),
     ['Faire un audit interne', s.audits.length > 0, 'diagnostic'],
   ];
   const fait = route.filter((r) => r[1]).length;
@@ -326,7 +328,7 @@ function Bord({ ctx }) {
   return (
     <>
       <Tete titre="Tableau de bord" texte={suite ? <>Prochaine étape : <Link to={`/pme/${suite[2]}`}>{suite[0]}</Link></> : 'Toutes les étapes de la démarche sont en place.'}>
-        <button type="button" className="btn principal petit" disabled={ctx.occupe} onClick={() => ctx.pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{ctx.occupe ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+        <button type="button" className="btn principal petit" disabled={ctx.occupe} onClick={() => ctx.pdf(LIB.dossier, 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{ctx.occupe ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
       </Tete>
       <div className="pm-chiffres">
         <div className="cle"><b>{sc} %</b><span>Bonnes pratiques en place</span></div>
@@ -369,12 +371,12 @@ function Profil({ ctx }) {
   const set = (patch) => maj((x) => ({ profil: { ...x.profil, ...patch }, exemple: false }));
   return (
     <>
-      <Tete titre="Votre entreprise" texte="Ces réponses servent à rédiger le plan HACCP, les procédures et tous les documents." />
+      <Tete titre={ACTIVITES[p.activite]?.ecole ? 'Votre école' : 'Votre entreprise'} texte={`Ces réponses servent à rédiger le ${LIB.planCourt.charAt(0).toLowerCase()}${LIB.planCourt.slice(1)}, les procédures et tous les documents.`} />
       <div className="pm-deux">
         <section className="panneau">
-          <Champ label="Nom de l’entreprise" value={p.nom} onChange={(v) => set({ nom: v })} />
+          <Champ label={ACTIVITES[p.activite]?.ecole ? 'Nom de l’école' : 'Nom de l’entreprise'} value={p.nom} onChange={(v) => set({ nom: v })} />
           <Sel label="Activité" value={p.activite} onChange={(v) => set({ activite: v })} options={Object.entries(ACTIVITES).map(([k, a]) => [k, a.nom])} />
-          <Champ label="Produits fabriqués" value={p.produits} onChange={(v) => set({ produits: v })} multi rows={2} />
+          <Champ label={ACTIVITES[p.activite]?.ecole ? 'Cycles et classes (ex. : préscolaire, CI à CM2)' : 'Produits fabriqués'} value={p.produits} onChange={(v) => set({ produits: v })} multi rows={2} />
           <div className="deux">
             <Champ label="Responsable qualité" value={p.responsable} onChange={(v) => set({ responsable: v })} />
             <Champ label="Nombre d’employés" type="number" value={p.effectif} onChange={(v) => set({ effectif: v })} />
@@ -419,7 +421,7 @@ function Diagnostic({ ctx }) {
   };
   return (
     <>
-      <Tete titre={`Diagnostic : ${sc} %`} texte={`${ITEMS.length} exigences tirées de l’ISO/TS 22002-1, de l’ISO 22000 et du Codex. Répondez honnêtement : chaque « non » devient une action.`}>
+      <Tete titre={`Diagnostic : ${sc} %`} texte={`${ITEMS.length} ${LIB.diag}. Répondez honnêtement : chaque « non » devient une action.`}>
         <button type="button" className="btn secondaire petit" onClick={creerNc} disabled={!ecarts.length}>Créer les actions ({ecarts.length})</button>
         <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Rapport d’audit interne', 'audit', <DocAudit s={s} auditeur={auditeur} />, `Audit du ${dateFr(aujourdhui())}`)}>Rapport PDF</button>
       </Tete>
@@ -467,10 +469,10 @@ function Haccp({ ctx }) {
   const nb = etapes.filter((x) => x.t === 'ccp').length;
   return (
     <>
-      <Tete titre={`Plan HACCP · ${act.court}`} texte={`${etapes.length} étapes analysées, ${nb} points critiques. Les limites suivent les normes citées ; adaptez-les si votre procédé est validé autrement.`}>
-        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Plan HACCP', 'plan-haccp', <DocHaccp s={s} etapes={etapes} act={act} />, act.nom)}>Plan HACCP en PDF</button>
+      <Tete titre={`${LIB.plan} · ${act.court}`} texte={`${etapes.length} ${LIB.etapes}, ${nb} ${LIB.points}. Les limites suivent les références citées ; adaptez-les à votre fonctionnement.`}>
+        <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf(LIB.planCourt, 'plan-maitrise', <DocHaccp s={s} etapes={etapes} act={act} />, act.nom)}>PDF</button>
       </Tete>
-      <div className="pm-flux" style={{ '--n': etapes.length }}>
+      <div className="pm-flux" style={{ '--n': etapes.length > 9 ? Math.ceil(etapes.length / 2) : etapes.length }}>
         {etapes.map((x, i) => <button key={i} type="button" className={`pm-st ${x.t}${i === e.i ? ' on' : ''}`} onClick={() => setSel(i)}><b>{i + 1}</b><span>{x.e}</span><Pill t={x.t} /></button>)}
       </div>
       <section className="panneau pm-detail">
@@ -499,10 +501,10 @@ function Haccp({ ctx }) {
       <section className="panneau">
         <h2>Validation du plan</h2>
         {s.valide ? <p>Plan validé le <b>{dateFr(s.valide.date)}</b> par <b>{s.valide.par}</b>. Toute modification d’une limite demande une nouvelle validation.</p>
-          : <div className="pm-ligne"><p style={{ margin: 0 }}>L’équipe HACCP relit chaque étape, puis valide.</p><button type="button" className="btn principal" onClick={() => maj({ valide: { date: aujourdhui(), par: s.profil.responsable || 'Responsable qualité' } })}>Valider le plan</button></div>}
+          : <div className="pm-ligne"><p style={{ margin: 0 }}>{act.ecole ? 'La direction et l’équipe qualité relisent chaque processus, puis valident.' : 'L’équipe HACCP relit chaque étape, puis valide.'}</p><button type="button" className="btn principal" onClick={() => maj({ valide: { date: aujourdhui(), par: s.profil.responsable || 'Responsable qualité' } })}>Valider le plan</button></div>}
       </section>
       <section className="panneau"><h2>Plan de maîtrise</h2><TablePlan etapes={etapes} /></section>
-      <section className="panneau"><h2>Analyse des dangers</h2><TableAnalyse etapes={etapes} /></section>
+      <section className="panneau"><h2>{LIB.analyse}</h2><TableAnalyse etapes={etapes} /></section>
     </>
   );
 }
@@ -515,7 +517,7 @@ const TablePlan = ({ etapes }) => (
 );
 const TableAnalyse = ({ etapes }) => (
   <div className="pm-scroll"><table className="pm-table">
-    <thead><tr><th>Étape</th><th>Dangers</th><th>Mesure de maîtrise</th><th>Statut</th></tr></thead>
+    <thead><tr><th>Étape</th><th>{LIB.dangers}</th><th>Mesure de maîtrise</th><th>Statut</th></tr></thead>
     <tbody>{etapes.map((x) => <tr key={x.i}><td><b>{x.i + 1}. {x.e}</b></td><td>{x.d.map(([t, d], j) => <div key={j}><b>{t}</b> {d}</div>)}</td><td>{x.m}</td><td><Pill t={x.t} /></td></tr>)}</tbody>
   </table></div>
 );
@@ -834,7 +836,7 @@ function Personnel({ ctx }) {
   const etat = (iso, delai) => (!iso ? ['ko', 'Jamais'] : jours(iso) > delai ? ['ko', `Expirée depuis ${jours(iso) - delai} j`] : jours(iso) > delai - 30 ? ['att', `Expire dans ${delai - jours(iso)} j`] : ['ok', `Jusqu’au ${dateFr(ajoute(iso, delai))}`]);
   return (
     <>
-      <Tete titre="Personnel" texte={`Visite médicale valable ${s.delais.visite} jours, rappel de formation hygiène tous les ${s.delais.formation} jours (modifiable dans Entreprise).`}>
+      <Tete titre="Personnel" texte={`Visite médicale valable ${s.delais.visite} jours, rappel « ${LIB.formation.toLowerCase()} » tous les ${s.delais.formation} jours (modifiable dans ${LIB.entreprise}).`}>
         <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Registre du personnel', 'personnel', <DocPersonnel s={s} etat={etat} />, `${s.personnel.length} personnes`)}>PDF</button>
       </Tete>
       <section className="panneau">
@@ -842,12 +844,12 @@ function Personnel({ ctx }) {
           <Champ label="Nom" value={n.nom} onChange={(v) => setN({ ...n, nom: v })} />
           <Champ label="Poste" value={n.poste} onChange={(v) => setN({ ...n, poste: v })} />
           <Champ label="Dernière visite médicale" type="date" value={n.visite} onChange={(v) => setN({ ...n, visite: v })} />
-          <Champ label="Dernière formation hygiène" type="date" value={n.formation} onChange={(v) => setN({ ...n, formation: v })} />
+          <Champ label={`Dernière ${LIB.formation.charAt(0).toLowerCase()}${LIB.formation.slice(1)}`} type="date" value={n.formation} onChange={(v) => setN({ ...n, formation: v })} />
           <button type="button" className="btn principal" disabled={!n.nom} onClick={() => { maj((x) => ({ personnel: [...x.personnel, { id: uid(), ...n }] })); setN({ nom: '', poste: '', visite: '', formation: '' }); }}>Ajouter</button>
         </div>
       </section>
       <section className="panneau">
-        <TableSimple tete={['Nom', 'Poste', 'Visite médicale', 'Formation hygiène', '']} lignes={s.personnel.map((p) => {
+        <TableSimple tete={['Nom', 'Poste', 'Visite médicale', LIB.formation, '']} lignes={s.personnel.map((p) => {
           const [kv, tv] = etat(p.visite, s.delais.visite); const [kf, tf] = etat(p.formation, s.delais.formation);
           return [<b key="n">{p.nom}</b>, p.poste,
             <div key="v" className="pm-date"><input type="date" value={p.visite} onChange={(ev) => set(p.id, { visite: ev.target.value })} /><Etat k={kv}>{tv}</Etat></div>,
@@ -898,12 +900,12 @@ function DocHaccp({ s, etapes, act }) {
   return (
     <>
       <h2>Description</h2>
-      <div className="doc-encadre">{`Activité : ${act.nom}\nProduits : ${s.profil.produits || act.produit}\nÉquipe HACCP : ${s.profil.responsable || '…'} et ${s.profil.effectif || '…'} employé(s)\nEau : ${{ reseau: 'réseau public', forage: 'forage', puits: 'puits' }[s.profil.eau]} · Froid : ${s.profil.froid ? 'oui' : 'non'}\nValidation : ${s.valide ? `le ${dateFr(s.valide.date)} par ${s.valide.par}` : 'à faire'}`}</div>
-      <h2>Diagramme de fabrication</h2>
+      <div className="doc-encadre">{`Activité : ${act.nom}\n${act.ecole ? 'Cycles' : 'Produits'} : ${s.profil.produits || act.produit}\n${act.ecole ? 'Équipe qualité' : 'Équipe HACCP'} : ${s.profil.responsable || '…'} et ${s.profil.effectif || '…'} ${act.ecole ? 'membre(s) du personnel' : 'employé(s)'}\nEau : ${{ reseau: 'réseau public', forage: 'forage', puits: 'puits' }[s.profil.eau]} · Froid : ${s.profil.froid ? 'oui' : 'non'}\nValidation : ${s.valide ? `le ${dateFr(s.valide.date)} par ${s.valide.par}` : 'à faire'}`}</div>
+      <h2>{act.ecole ? 'Processus de l’école' : 'Diagramme de fabrication'}</h2>
       <div className="pm-doc-flux">{etapes.map((x) => <span key={x.i} className={x.t}>{x.i + 1}. {x.e}{x.t !== 'prp' ? ` (${STATUTS[x.t]})` : ''}</span>)}</div>
-      <h2>Analyse des dangers</h2><TableAnalyse etapes={etapes} />
-      <h2>Plan de maîtrise des CCP et PRPo</h2><TablePlan etapes={etapes} />
-      <p className="pm-petit">B biologique, C chimique, P physique, A allergène. Méthode : Codex CXC 1-1969, chapitre 2 (HACCP) ; ISO 22000:2018 § 8.5.</p>
+      <h2>{LIB.analyse}</h2><TableAnalyse etapes={etapes} />
+      <h2>Plan de maîtrise des points critiques</h2><TablePlan etapes={etapes} />
+      <p className="pm-petit">{act.ecole ? 'S sécurité, H hygiène et santé, E éducatif, O organisation.' : 'B biologique, C chimique, P physique, A allergène.'} {LIB.methode}</p>
     </>
   );
 }
@@ -969,7 +971,7 @@ const DocFournisseurs = ({ s }) => (
     <tbody>{s.fournisseurs.map((f) => { const sc = scoreFournisseur(f); return <tr key={f.id}><td>{f.nom}</td><td>{f.produit}</td><td>{f.contact}</td><td>{sc} %</td><td>{statutFournisseur(sc)[0]}</td><td>{dateFr(f.date)}</td></tr>; })}</tbody></table>
 );
 const DocPersonnel = ({ s, etat }) => (
-  <table className="pm-table"><thead><tr><th>Nom</th><th>Poste</th><th>Visite médicale</th><th>État</th><th>Formation hygiène</th><th>État</th></tr></thead>
+  <table className="pm-table"><thead><tr><th>Nom</th><th>Poste</th><th>Visite médicale</th><th>État</th><th>{LIB.formation}</th><th>État</th></tr></thead>
     <tbody>{s.personnel.map((p) => <tr key={p.id}><td>{p.nom}</td><td>{p.poste}</td><td>{dateFr(p.visite)}</td><td>{etat(p.visite, s.delais.visite)[1]}</td><td>{dateFr(p.formation)}</td><td>{etat(p.formation, s.delais.formation)[1]}</td></tr>)}</tbody></table>
 );
 function DossierComplet({ ctx }) {
@@ -977,7 +979,7 @@ function DossierComplet({ ctx }) {
   return (
     <>
       <h2>Sommaire</h2>
-      <ol><li>Plan HACCP</li><li>Politique et procédures</li><li>Plan de nettoyage</li><li>Fournisseurs</li><li>Personnel</li><li>Indicateurs</li></ol>
+      <ol><li>{LIB.planCourt}</li><li>Politique et procédures</li><li>Plan de nettoyage</li><li>Fournisseurs</li><li>Personnel</li><li>Indicateurs</li></ol>
       <DocHaccp s={s} etapes={etapes} act={act} />
       {PROCEDURES.map((pr) => <div key={pr.id}><h2>{pr.ref} · {pr.nom}</h2><Procedure pr={pr} s={s} act={act} /></div>)}
       <h2>Plan de nettoyage</h2><TableNettoyage s={s} />

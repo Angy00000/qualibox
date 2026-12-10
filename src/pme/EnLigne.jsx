@@ -73,6 +73,7 @@ export function useEnLigne(s, remplacer, toast) {
       try {
         const r = await api('enregistrer', { jeton: session.jeton, corps: { id: actif.id, version: versionRef.current, data: s } });
         versionRef.current = r.version; ecrire(CLE_ESPACE, { ...actif, version: r.version, nom: s.profil?.nom || actif.nom });
+        setEspaces((l) => l.map((x) => (x.id === actif.id ? { ...x, nom: s.profil?.nom || x.nom } : x)));
         if (sRef.current === s) { ecrire(saleDe(actif.id), null); attente.current = false; setEtat('Enregistré en ligne'); }
       } catch (e) {
         if (e.code === 409) { ecrire(saleDe(actif.id), null); attente.current = false; versionRef.current = e.data.version; ignorer.current = true; remplacer(e.data.data); setEtat('Version la plus récente chargée'); toast('Quelqu’un a modifié cette entreprise en même temps : la dernière version a été chargée.'); }
