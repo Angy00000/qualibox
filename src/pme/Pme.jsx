@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { Champ } from '../components/Champs.jsx';
 import { Doc } from '../components/Doc.jsx';
-import { aujourdhui, creerPdf, dateFr, lireEntreprise, telecharger } from '../lib.js';
+import { aujourdhui, creerPdf, dateFr, ecrireBrouillon, ecrireEntreprise, lireBrouillon, lireEntreprise, telecharger } from '../lib.js';
+import { CATEGORIES, outil as trouverOutil } from '../tools/index.js';
 import { ACTIVITES, CHAPITRES, ITEMS, PROCEDURES, STATUTS, TYPES, zones } from './donnees.js';
 import './pme.css';
 
@@ -100,8 +101,41 @@ const statutFournisseur = (sc) => (sc >= 70 ? ['Agréé', 'ok'] : sc >= 50 ? ['S
 const MODULES = [
   ['', 'Tableau de bord'], ['profil', 'Entreprise'], ['diagnostic', 'Diagnostic et audit'], ['haccp', 'Plan HACCP'],
   ['documents', 'Documents'], ['registres', 'Registres'], ['nc', 'Non-conformités'], ['tracabilite', 'Traçabilité'],
-  ['fournisseurs', 'Fournisseurs'], ['personnel', 'Personnel'], ['indicateurs', 'Indicateurs'],
+  ['fournisseurs', 'Fournisseurs'], ['personnel', 'Personnel'], ['indicateurs', 'Indicateurs'], ['outils', 'Tous les outils'],
 ];
+
+/* Outils QualiBox proposés dans chaque module. */
+const LIES = {
+  '': ['diagnostic-pme', 'plan-action', 'revue-direction'],
+  diagnostic: ['diagnostic-pme', 'audit-haccp', 'audit-iso-9001', 'audit-5s', 'programme-audits', 'swot'],
+  haccp: ['haccp', 'amdec', 'matrice-risques', 'controle-reception', 'plan-nettoyage'],
+  documents: ['politique-qualite', 'cartographie', 'fiche-processus', 'mode-operatoire', 'veille-reglementaire', 'document-unique', 'plan-urgence', 'aspects-env'],
+  registres: ['carte-controle', 'plan-nettoyage', 'etalonnage'],
+  nc: ['pareto', 'plan-action', 'reclamations', 'pdca'],
+  tracabilite: ['tracabilite', 'controle-reception'],
+  fournisseurs: ['eval-fournisseurs', 'controle-reception'],
+  personnel: ['fiche-poste', 'matrice-competences', 'plan-formation', 'registre-accidents', 'document-unique'],
+  indicateurs: ['indicateurs', 'carte-controle', 'pareto', 'satisfaction-client', 'revue-direction', 'pdca'],
+};
+const ORIG_PA = ['Audit interne', 'Audit externe', 'Réclamation client', 'Non-conformité', 'Revue de direction', 'Analyse des risques', 'Idée d’amélioration', 'Autre'];
+
+/* Données de l'entreprise reprises dans les outils QualiBox. */
+function preRemplir(id, s, nc) {
+  const d = nc?.description || '';
+  const racine = nc ? nc.pq.filter(Boolean).pop() || '' : '';
+  const ouvertes = s.nc.filter((n) => n.statut !== 'clôturée');
+  const parOrigine = Object.entries(s.nc.reduce((t, n) => ({ ...t, [n.source || 'Autre']: (t[n.source || 'Autre'] || 0) + 1 }), {}));
+  const base = { titre: d || s.profil.nom, redacteur: s.profil.responsable, service: ACTIVITES[s.profil.activite]?.court || '' };
+  const f = {
+    ishikawa: nc && { effet: d, principale: racine, action: nc.action },
+    '5-pourquoi': nc && { probleme: d, pourquoi: nc.pq, racine, action: nc.action, responsable: nc.resp, echeance: nc.echeance },
+    '8d': nc && { produit: nc.lot },
+    'fiche-nc': nc && { reference: nc.num, detecte: nc.date, produit: nc.lot, description: d, gravite: nc.gravite, cause: nc.pq.filter(Boolean).join(' → '), corrective: nc.action, resp: nc.resp, echeance: nc.echeance, verification: nc.efficacite },
+    pareto: parOrigine.length ? { titre: 'Non-conformités par origine', objet: 'Non-conformités', unite: 'NC', categories: parOrigine.sort((a, b) => b[1] - a[1]).map(([nom, nb]) => ({ nom, nb: String(nb) })) } : null,
+    'plan-action': ouvertes.length ? { titre: 'Plan d’actions qualité', contexte: 'Actions issues des non-conformités, des registres et de l’audit interne.', actions: ouvertes.map((n) => ({ action: n.action || n.description, origine: ORIG_PA.includes(n.source) ? n.source : 'Non-conformité', resp: n.resp, echeance: n.echeance, statut: 'a_faire', avancement: 0, preuve: '' })) } : null,
+  }[id];
+  return f ? { ...base, ...f } : null;
+}
 
 /* ---------- Petits composants ---------- */
 const Sel = ({ label, value, onChange, options }) => (
@@ -123,6 +157,7 @@ export function Pme() {
   const [job, setJob] = useState(null);
   const [toast, setToast] = useState('');
   const capture = useRef(null);
+  const aller = useNavigate();
   const ent = useMemo(() => { const e = lireEntreprise(); return { ...e, nom: s.profil.nom || e.nom }; }, [s.profil.nom]);
 
   useEffect(() => { try { localStorage.setItem(CLE, JSON.stringify(s)); } catch { /* plein */ } }, [s]);
@@ -145,8 +180,18 @@ export function Pme() {
   if (!MODULES.some(([k]) => k === module)) return <Navigate to="/pme" replace />;
   const maj = (patch) => setS((x) => ({ ...x, ...(typeof patch === 'function' ? patch(x) : patch) }));
   const pdf = (titre, fichier, contenu, sujet) => { if (!job) setJob({ titre, fichier, contenu, sujet }); };
-  const ctx = { s, maj, pdf, occupe: !!job, toast: setToast, etapes: etapesDe(s), act: ACTIVITES[s.profil.activite] || ACTIVITES.jus };
-  const Vue = { '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
+  const ouvrir = (id, nc) => {
+    const o = trouverOutil(id);
+    if (!o) return;
+    const e = lireEntreprise();
+    if (!s.exemple) ecrireEntreprise({ ...e, nom: e.nom || s.profil.nom, redacteur: e.redacteur || s.profil.responsable });
+    const pre = preRemplir(id, s, nc);
+    if (pre) ecrireBrouillon(o.id, { ...o.vide(), ...pre });
+    else if (!Object.keys(lireBrouillon(o.id, {})).length) ecrireBrouillon(o.id, { ...o.vide(), redacteur: s.profil.responsable });
+    aller(`/outil/${o.id}?pme=1`);
+  };
+  const ctx = { s, maj, pdf, ouvrir, occupe: !!job, toast: setToast, etapes: etapesDe(s), act: ACTIVITES[s.profil.activite] || ACTIVITES.jus };
+  const Vue = { outils: ToutOutils, '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
 
   return (
     <main className="pm">
@@ -169,7 +214,7 @@ export function Pme() {
           {MODULES.map(([k, n]) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{n}</NavLink>)}
         </nav>
       </div>
-      <div className="pm-corps"><Vue ctx={ctx} /></div>
+      <div className="pm-corps"><Vue ctx={ctx} />{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</div>
       <div className="hors-ecran" aria-hidden="true">
         {job && <div ref={capture}><Doc outil={{ nom: job.titre }} entreprise={ent} meta={{ titre: job.sujet || s.profil.nom, date: aujourdhui(), redacteur: s.profil.responsable, reference: 'QB-PME' }}>{job.contenu}</Doc></div>}
       </div>
@@ -591,6 +636,10 @@ function NonConf({ ctx }) {
                   <Sel label="Statut" value={n.statut} onChange={(v) => set(n.id, { statut: v, cloture: v === 'clôturée' ? aujourdhui() : '' })} options={[['ouverte', 'Ouverte'], ['en cours', 'En cours'], ['clôturée', 'Clôturée']]} />
                 </div>
                 <Champ label="Vérification de l’efficacité" value={n.efficacite} onChange={(v) => set(n.id, { efficacite: v })} placeholder="Ex. : 10 lots suivants conformes" />
+                <div className="pm-analyse">
+                  <span>Analyser avec :</span>
+                  {['5-pourquoi', 'ishikawa', 'qqoqcp', '8d', 'fiche-nc'].map((id) => { const o = trouverOutil(id); return <button key={id} type="button" className="puce" onClick={() => ctx.ouvrir(id, n)}>{o.ico} {o.nom}</button>; })}
+                </div>
                 <div className="pm-ligne">
                   <button type="button" className="btn discret petit" onClick={() => { if (window.confirm('Supprimer cette fiche ?')) maj((x) => ({ nc: x.nc.filter((y) => y.id !== n.id) })); }}>Supprimer</button>
                   <button type="button" className="btn secondaire petit" disabled={occupe} onClick={() => pdf('Fiche de non-conformité', n.num, <DocNc s={{ ...s, nc: [n] }} detail />, n.num)}>Fiche PDF</button>
@@ -862,6 +911,33 @@ function DossierComplet({ ctx }) {
       <h2>Fournisseurs</h2><DocFournisseurs s={s} />
       <h2>Indicateurs</h2>
       <table className="pm-table"><thead><tr><th>Indicateur</th><th>Valeur</th><th>Objectif</th></tr></thead><tbody>{calculer(s).map(([n, v, u, o]) => <tr key={n}><td>{n}</td><td>{v}{u}</td><td>{o}</td></tr>)}</tbody></table>
+    </>
+  );
+}
+
+/* ---------- Outils QualiBox ---------- */
+function OutilsLies({ ids, ouvrir }) {
+  return (
+    <section className="pm-lies">
+      <h2>Outils QualiBox pour aller plus loin</h2>
+      <p>Ils s’ouvrent avec le nom de l’entreprise et, quand c’est possible, les données déjà saisies ici.</p>
+      <div className="pm-lies-grille">
+        {ids.map(trouverOutil).filter(Boolean).map((o) => <button key={o.id} type="button" onClick={() => ouvrir(o.id)}><span>{o.ico}</span><b>{o.nom}</b><small>{o.court}</small></button>)}
+      </div>
+    </section>
+  );
+}
+function ToutOutils({ ctx }) {
+  const n = CATEGORIES.reduce((t, c) => t + c.outils.length, 0);
+  return (
+    <>
+      <Tete titre={`Tous les outils (${n})`} texte="Toute la boîte à outils QualiBox, au nom de l’entreprise. Les outils d’analyse s’ouvrent aussi depuis chaque non-conformité." />
+      {CATEGORIES.map((c) => (
+        <section key={c.k} className="pm-lies" style={{ marginTop: 0, marginBottom: 18 }}>
+          <h2>{c.nom}</h2>
+          <div className="pm-lies-grille">{c.outils.map((o) => <button key={o.id} type="button" onClick={() => ctx.ouvrir(o.id)}><span>{o.ico}</span><b>{o.nom}</b><small>{o.court}</small></button>)}</div>
+        </section>
+      ))}
     </>
   );
 }

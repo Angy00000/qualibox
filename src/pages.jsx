@@ -180,6 +180,8 @@ export function PageOutil() {
   const { id } = useParams();
   const o = trouverOutil(id);
   const navigate = useNavigate();
+  const [parametres] = useSearchParams();
+  const depuisPme = parametres.get('pme') === '1';
   const [data, setData] = useState(() => (o ? { ...o.vide(), ...lireBrouillon(o.id, {}) } : null));
   const [entreprise] = useState(lireEntreprise);
   const [occupe, setOccupe] = useState(false);
@@ -217,7 +219,7 @@ export function PageOutil() {
 
   return (
     <main className="outil-page">
-      <div className="fil"><Link to="/">QualiBox</Link> › {o.nom}</div>
+      <div className="fil"><Link to="/">QualiBox</Link> › {depuisPme && <><Link to="/pme">PME</Link> › </>}{o.nom}</div>
       <div className="outil-tete">
         <div>
           <h1><span className="ico">{o.ico}</span>{o.nom}</h1>
