@@ -108,6 +108,7 @@ const MODULES = [
 ];
 
 const NOMS = Object.fromEntries(MODULES);
+const ICONES = { '': '📊', indicateurs: '📈', profil: '🏭', diagnostic: '✅', haccp: '🛡️', documents: '📄', registres: '📝', nc: '⚠️', tracabilite: '🔗', fournisseurs: '🚚', personnel: '👥', outils: '🧰' };
 const GROUPES = [
   ['Piloter', ['', 'indicateurs']],
   ['Mettre en place', ['profil', 'diagnostic', 'haccp', 'documents']],
@@ -241,43 +242,46 @@ export function Pme() {
   const Vue = { admin: () => null, outils: ToutOutils, '': Bord, profil: Profil, diagnostic: Diagnostic, haccp: Haccp, documents: Documents, registres: Registres, nc: NonConf, tracabilite: Traca, fournisseurs: Fournisseurs, personnel: Personnel, indicateurs: Indicateurs }[module];
 
   return (
-    <main className="pm-app">
-      <aside className={`pm-side${menu ? ' ouvert' : ''}`}>
-        <div className="pm-side-haut">
-          <Link to="/pme" className="pm-marque" onClick={() => setMenu(false)}>QualiBox <b>PME</b></Link>
+    <div className="pa-shell">
+      <aside className={`pa-side${menu ? ' open' : ''}`}>
+        <div className="pa-head">
+          <Link to="/pme" className="pa-logo" onClick={() => setMenu(false)}><img src="/q-entete.png" alt="" /><span>QualiBox <b>PME</b></span></Link>
           <EntrepriseActive ligne={ligne} s={s} VIDE={VIDE} act={ctx.act} />
-          <button type="button" className="pm-burger" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? 'Fermer' : `Menu · ${titreModule}`}</button>
         </div>
-        <nav className="pm-menu" aria-label="Modules" onClick={(e) => { if (e.target.closest('a')) setMenu(false); }}>
+        <nav className="pa-nav" aria-label="Modules" onClick={(e) => { if (e.target.closest('a')) setMenu(false); }}>
           {GROUPES.map(([g, ks]) => (
-            <div key={g} className="pm-groupe">
+            <div key={g} className="pa-groupe">
               <span>{g}</span>
-              {ks.map((k) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}>{NOMS[k]}</NavLink>)}
+              {ks.map((k) => <NavLink key={k} end to={k ? `/pme/${k}` : '/pme'} className={({ isActive }) => (isActive ? 'on' : '')}><i className="ic">{ICONES[k]}</i>{NOMS[k]}</NavLink>)}
             </div>
           ))}
-          {ligne.session?.compte?.admin && <div className="pm-groupe"><span>Administration</span><NavLink to="/pme/admin" className={({ isActive }) => (isActive ? 'on' : '')}>Console admin</NavLink></div>}
+          {ligne.session?.compte?.admin && <div className="pa-groupe"><span>Administration</span><NavLink to="/pme/admin" className={({ isActive }) => (isActive ? 'on' : '')}><i className="ic">⚙️</i>Console admin</NavLink></div>}
         </nav>
-        <div className="pm-side-bas">
-          <button type="button" className="btn principal petit" disabled={!!job || !pret} onClick={() => pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{job ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+        <div className="pa-foot">
           <MonCompte ligne={ligne} s={s} />
+          <Link to="/" className="pa-retour">← Boîte à outils QualiBox</Link>
         </div>
       </aside>
-      <div className="pm-main">
-        {s.exemple && !ligne.session && module !== 'admin' && (
-          <div className="pm-bandeau">
-            <span>Ceci est un <b>exemple</b> (Jus Kër Yaay) pour découvrir l’outil.</span>
-            <button type="button" className="btn secondaire petit" onClick={() => { if (window.confirm('Effacer l’exemple et commencer avec votre entreprise ?')) setS(VIDE()); }}>Commencer avec mon entreprise</button>
-          </div>
-        )}
-        {module === 'admin' ? <Admin ligne={ligne} secteurs={Object.fromEntries(Object.entries(ACTIVITES).map(([k, a]) => [k, a.court]))} />
-          : !pret ? <Accueil ligne={ligne} s={s} VIDE={VIDE} />
-          : <><Vue ctx={ctx} />{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</>}
+      {menu && <div className="pa-voile" onClick={() => setMenu(false)} aria-hidden="true" />}
+      <div className="pa-main">
+        <div className="pa-topbar"><button type="button" aria-label="Ouvrir le menu" onClick={() => setMenu(true)}>☰</button><b>{titreModule}</b></div>
+        <div className="pa-content">
+          {s.exemple && !ligne.session && module !== 'admin' && (
+            <div className="pa-note">
+              <span>Ceci est un <b>exemple</b> (Jus Kër Yaay) pour découvrir l’outil.</span>
+              <button type="button" className="btn secondaire petit" onClick={() => { if (window.confirm('Effacer l’exemple et commencer avec votre entreprise ?')) setS(VIDE()); }}>Commencer avec mon entreprise</button>
+            </div>
+          )}
+          {module === 'admin' ? <Admin ligne={ligne} secteurs={Object.fromEntries(Object.entries(ACTIVITES).map(([k, a]) => [k, a.court]))} />
+            : !pret ? <Accueil ligne={ligne} s={s} VIDE={VIDE} />
+            : <><Vue ctx={ctx} />{LIES[module] && <OutilsLies ids={LIES[module]} ouvrir={ouvrir} />}</>}
+        </div>
       </div>
       <div className="hors-ecran" aria-hidden="true">
         {job && <div ref={capture}><Doc outil={{ nom: job.titre }} entreprise={ent} meta={{ titre: job.sujet || s.profil.nom, date: aujourdhui(), redacteur: s.profil.responsable, reference: 'QB-PME' }}>{job.contenu}</Doc></div>}
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
-    </main>
+    </div>
   );
 }
 
@@ -321,7 +325,9 @@ function Bord({ ctx }) {
   const suite = route.find((r) => !r[1]);
   return (
     <>
-      <Tete titre={`Tableau de bord · ${s.profil.nom || 'Votre entreprise'}`} texte={suite ? <>Prochaine étape : <Link to={`/pme/${suite[2]}`}>{suite[0]}</Link>.</> : 'Toutes les étapes de la démarche sont en place.'} />
+      <Tete titre="Tableau de bord" texte={suite ? <>Prochaine étape : <Link to={`/pme/${suite[2]}`}>{suite[0]}</Link></> : 'Toutes les étapes de la démarche sont en place.'}>
+        <button type="button" className="btn principal petit" disabled={ctx.occupe} onClick={() => ctx.pdf('Dossier qualité et sécurité des aliments', 'dossier-complet', <DossierComplet ctx={ctx} />, 'Dossier complet')}>{ctx.occupe ? 'Préparation du PDF…' : 'Dossier complet en PDF'}</button>
+      </Tete>
       <div className="pm-chiffres">
         <div className="cle"><b>{sc} %</b><span>Bonnes pratiques en place</span></div>
         <div><b>{rec.length ? pct(rec.filter((r) => r.conforme).length, rec.length) : '—'}{rec.length ? ' %' : ''}</b><span>Relevés conformes, 30 jours ({rec.length})</span></div>

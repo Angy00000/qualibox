@@ -26,10 +26,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="outil/:id" element={<PageOutil />} />
           <Route path="mon-entreprise" element={<MonEntreprise />} />
           <Route path="diagnostic" element={<Diagnostic />} />
-          <Route path="pme" element={<Pme />} />
-          <Route path="pme/:module" element={<Pme />} />
           <Route path="*" element={<Accueil />} />
         </Route>
+        <Route path="pme" element={<Pme />} />
+        <Route path="pme/:module" element={<Pme />} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>,
